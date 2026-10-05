@@ -1,5 +1,5 @@
 // ─── State ───────────────────────────────────────────────────────────────────
-let state = {
+const state = {
     channels: [],
     groups: [],
     disabledGroups: [],
@@ -35,7 +35,9 @@ function showToast(msg, type = '') {
     el.textContent = msg;
     el.className = 'show ' + type;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { el.className = ''; }, 3000);
+    toastTimer = setTimeout(() => {
+        el.className = '';
+    }, 3000);
 }
 
 // ─── API helpers ────────────────────────────────────────────────────────────
@@ -43,7 +45,10 @@ async function api(method, path, body) {
     const opts = { method, headers: { 'Content-Type': 'application/json' } };
     if (body) opts.body = JSON.stringify(body);
     const res = await fetch('/api' + path, opts);
-    if (res.status === 401) { window.location.href = '/login'; throw new Error('Session expired'); }
+    if (res.status === 401) {
+        window.location.href = '/login';
+        throw new Error('Session expired');
+    }
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || res.statusText);
     return data;
@@ -145,7 +150,10 @@ function renderEpgList() {
 document.getElementById('epg-add-btn').addEventListener('click', async () => {
     const input = document.getElementById('epg-url-input');
     const url = input.value.trim();
-    if (!url) { showToast('Enter an EPG URL', 'error'); return; }
+    if (!url) {
+        showToast('Enter an EPG URL', 'error');
+        return;
+    }
     try {
         const data = await api('POST', '/epg', { url });
         state.epgUrls = data.epgUrls;
@@ -157,7 +165,7 @@ document.getElementById('epg-add-btn').addEventListener('click', async () => {
     }
 });
 
-document.getElementById('epg-url-input').addEventListener('keydown', (e) => {
+document.getElementById('epg-url-input').addEventListener('keydown', e => {
     if (e.key === 'Enter') document.getElementById('epg-add-btn').click();
 });
 
@@ -222,9 +230,12 @@ function formatChannelCount(activeSearch) {
     const entries = [...channelsByGroup.entries()];
     const vod = entries.filter(([g, channels]) => isVodGroup(g, channels));
 
-    const sumChannels = (list) => list.reduce((n, [, channels]) => n + channels.length, 0);
-    const countMatching = (list) => list.reduce((n, [, channels]) =>
-        n + channels.filter(ch => ch.name.toLowerCase().includes(activeSearch)).length, 0);
+    const sumChannels = list => list.reduce((n, [, channels]) => n + channels.length, 0);
+    const countMatching = list =>
+        list.reduce(
+            (n, [, channels]) => n + channels.filter(ch => ch.name.toLowerCase().includes(activeSearch)).length,
+            0,
+        );
 
     if (!vod.length) {
         let text = `${state.channels.length} channels · ${state.groups.length} groups`;
@@ -344,7 +355,7 @@ function renderGroup(groupName, channels, search, isVod) {
     // fetch or render their channel rows, and the group can't be expanded.
     if (isVod) {
         card.classList.add('group-vod');
-        header.title = 'VOD groups aren\'t expandable — only group-level actions (enable/disable, rename) apply';
+        header.title = "VOD groups aren't expandable — only group-level actions (enable/disable, rename) apply";
     }
 
     const list = document.createElement('ul');
@@ -361,11 +372,18 @@ function renderGroup(groupName, channels, search, isVod) {
     }
 
     if (!isVod) {
-        header.addEventListener('click', (e) => {
+        header.addEventListener('click', e => {
             // Don't toggle if clicking rename button, toggle button, delete button, or rename input
-            if (e.target.closest('.group-rename-btn, .group-rename-input, .group-toggle-btn, .group-delete-btn')) return;
-            if (list.style.display !== 'none') { list.style.display = 'none'; return; }
-            if (list.dataset.rendered) { list.style.display = ''; return; }
+            if (e.target.closest('.group-rename-btn, .group-rename-input, .group-toggle-btn, .group-delete-btn'))
+                return;
+            if (list.style.display !== 'none') {
+                list.style.display = 'none';
+                return;
+            }
+            if (list.dataset.rendered) {
+                list.style.display = '';
+                return;
+            }
             // Stay hidden until every row is built, then reveal in one shot.
             const q = searchInput.value.trim().toLowerCase();
             populateList(list, list._channelsData || [], q.length >= 3 ? q : '', () => {
@@ -375,7 +393,7 @@ function renderGroup(groupName, channels, search, isVod) {
     }
 
     const toggleBtn = header.querySelector('.group-toggle-btn');
-    toggleBtn.addEventListener('click', (e) => {
+    toggleBtn.addEventListener('click', e => {
         e.stopPropagation();
         const idx = state.disabledGroups.indexOf(groupName);
         if (idx === -1) {
@@ -393,14 +411,14 @@ function renderGroup(groupName, channels, search, isVod) {
     });
 
     const renameBtn = header.querySelector('.group-rename-btn');
-    renameBtn.addEventListener('click', (e) => {
+    renameBtn.addEventListener('click', e => {
         e.stopPropagation();
         startGroupRename(card, header, groupName);
     });
 
     const deleteBtn = header.querySelector('.group-delete-btn');
     if (deleteBtn) {
-        deleteBtn.addEventListener('click', (e) => {
+        deleteBtn.addEventListener('click', e => {
             e.stopPropagation();
             deleteGroup(groupName, card);
         });
@@ -462,10 +480,10 @@ function startGroupRename(card, header, oldName) {
         }
 
         // Update state
-        state.groups = state.groups.map(g => g === oldName ? newName : g);
-        state.channels = state.channels.map(ch => ch.group === oldName ? { ...ch, group: newName } : ch);
-        state.disabledGroups = state.disabledGroups.map(g => g === oldName ? newName : g);
-        state.customGroups = state.customGroups.map(g => g === oldName ? newName : g);
+        state.groups = state.groups.map(g => (g === oldName ? newName : g));
+        state.channels = state.channels.map(ch => (ch.group === oldName ? { ...ch, group: newName } : ch));
+        state.disabledGroups = state.disabledGroups.map(g => (g === oldName ? newName : g));
+        state.customGroups = state.customGroups.map(g => (g === oldName ? newName : g));
 
         // Update card dataset
         card.dataset.group = newName;
@@ -476,7 +494,12 @@ function startGroupRename(card, header, oldName) {
 
         // Auto-save immediately
         try {
-            await api('POST', '/save', { channels: state.channels, groups: state.groups, disabledGroups: state.disabledGroups, customGroups: state.customGroups });
+            await api('POST', '/save', {
+                channels: state.channels,
+                groups: state.groups,
+                disabledGroups: state.disabledGroups,
+                customGroups: state.customGroups,
+            });
             markDirty(false);
             showToast(`Renamed to "${newName}"`, 'success');
         } catch (err) {
@@ -490,16 +513,21 @@ function startGroupRename(card, header, oldName) {
         input.replaceWith(titleEl);
     }
 
-    input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); commit(); }
-        if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+    input.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            commit();
+        }
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            cancel();
+        }
     });
     input.addEventListener('blur', commit);
 }
 
 function startChannelRename(li, ch) {
     const nameEl = li.querySelector('.channel-name');
-    const renameBtn = li.querySelector('.channel-rename-btn');
 
     if (li.querySelector('.channel-rename-input')) return;
 
@@ -531,7 +559,12 @@ function startChannelRename(li, ch) {
         input.replaceWith(nameEl);
 
         try {
-            await api('POST', '/save', { channels: state.channels, groups: state.groups, disabledGroups: state.disabledGroups, customGroups: state.customGroups });
+            await api('POST', '/save', {
+                channels: state.channels,
+                groups: state.groups,
+                disabledGroups: state.disabledGroups,
+                customGroups: state.customGroups,
+            });
             markDirty(false);
             showToast(`Renamed to "${newName}"`, 'success');
         } catch (err) {
@@ -545,9 +578,15 @@ function startChannelRename(li, ch) {
         input.replaceWith(nameEl);
     }
 
-    input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); commit(); }
-        if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+    input.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            commit();
+        }
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            cancel();
+        }
     });
     input.addEventListener('blur', commit);
 }
@@ -596,13 +635,18 @@ function renderChannel(ch, search, index) {
             }
             lastSelectedId = id;
         } else {
-            if (selectedIds.has(id)) { selectedIds.delete(id); lastSelectedId = null; }
-            else { selectedIds.add(id); lastSelectedId = id; }
+            if (selectedIds.has(id)) {
+                selectedIds.delete(id);
+                lastSelectedId = null;
+            } else {
+                selectedIds.add(id);
+                lastSelectedId = id;
+            }
         }
         syncSelectionUI();
     });
 
-    li.querySelector('.channel-toggle-btn').addEventListener('click', (e) => {
+    li.querySelector('.channel-toggle-btn').addEventListener('click', e => {
         e.stopPropagation();
         const idx = state.channels.findIndex(c => c.id === ch.id);
         if (idx === -1) return;
@@ -617,13 +661,13 @@ function renderChannel(ch, search, index) {
     });
 
     const renameChBtn = li.querySelector('.channel-rename-btn');
-    renameChBtn.addEventListener('click', (e) => {
+    renameChBtn.addEventListener('click', e => {
         e.stopPropagation();
         startChannelRename(li, ch);
     });
 
     const moveBtn = li.querySelector('.channel-move-btn');
-    moveBtn.addEventListener('click', (e) => {
+    moveBtn.addEventListener('click', e => {
         e.stopPropagation();
         // Replace button with inline group select
         const select = document.createElement('select');
@@ -659,7 +703,7 @@ function renderChannel(ch, search, index) {
 
         select.addEventListener('change', commit);
         select.addEventListener('blur', cancel);
-        select.addEventListener('keydown', (e) => {
+        select.addEventListener('keydown', e => {
             if (e.key === 'Enter') commit();
             if (e.key === 'Escape') cancel();
         });
@@ -719,7 +763,12 @@ async function deleteGroup(groupName, card) {
     card.remove();
     renderAll();
     try {
-        await api('POST', '/save', { channels: state.channels, groups: state.groups, disabledGroups: state.disabledGroups, customGroups: state.customGroups });
+        await api('POST', '/save', {
+            channels: state.channels,
+            groups: state.groups,
+            disabledGroups: state.disabledGroups,
+            customGroups: state.customGroups,
+        });
         markDirty(false);
         showToast(`Group "${groupName}" deleted`, 'success');
     } catch (err) {
@@ -732,7 +781,7 @@ async function deleteGroup(groupName, card) {
 let channelDragSrc = null; // the row the drag physically started on
 let channelDragIds = null; // full set of channel ids being moved (multi-select aware)
 const selectedIds = new Set(); // channel IDs selected for bulk actions
-let lastSelectedId = null;     // anchor for shift-click range selection
+let lastSelectedId = null; // anchor for shift-click range selection
 // Fallback: if dragend fires on a detached element it won't bubble — clear here too
 document.addEventListener('dragend', () => {
     channelDragSrc = null;
@@ -749,12 +798,16 @@ let _groupDragActive = null; // { container, srcCard }
 function findNearestGroupCard(clientY, container, srcCard) {
     const cards = [...container.querySelectorAll('.group-card')].filter(c => c !== srcCard && c.offsetParent !== null);
     if (!cards.length) return null;
-    let best = null, bestDist = Infinity;
+    let best = null,
+        bestDist = Infinity;
     for (const c of cards) {
         const r = c.getBoundingClientRect();
         if (clientY >= r.top && clientY <= r.bottom) return c;
         const dist = clientY < r.top ? r.top - clientY : clientY - r.bottom;
-        if (dist < bestDist) { bestDist = dist; best = c; }
+        if (dist < bestDist) {
+            bestDist = dist;
+            best = c;
+        }
     }
     return best;
 }
@@ -777,8 +830,7 @@ document.addEventListener('dragover', e => {
     const overCard = findNearestGroupCard(e.clientY, container, srcCard);
     if (overCard) {
         const rect = overCard.getBoundingClientRect();
-        overCard.classList.add(e.clientY < rect.top + rect.height / 2
-            ? 'group-drop-above' : 'group-drop-below');
+        overCard.classList.add(e.clientY < rect.top + rect.height / 2 ? 'group-drop-above' : 'group-drop-below');
     }
 });
 
@@ -851,7 +903,6 @@ function buildPaneB() {
 // the full set being moved — when the dragged row is part of the current
 // multi-selection, every selected channel moves together, not just that row.
 function initChannelDrag(list) {
-
     list.addEventListener('dragstart', e => {
         const item = e.target.closest('.channel-item');
         if (!item) return;
@@ -868,7 +919,7 @@ function initChannelDrag(list) {
         e.dataTransfer.setData('text/plain', id);
     });
 
-    list.addEventListener('dragend', e => {
+    list.addEventListener('dragend', () => {
         document.querySelectorAll('.channel-item.dragging').forEach(el => el.classList.remove('dragging'));
         document.querySelectorAll('.drag-over-top, .drag-over-bottom').forEach(el => {
             el.classList.remove('drag-over-top', 'drag-over-bottom');
@@ -913,7 +964,7 @@ function initChannelDrag(list) {
         const target = e.target.closest('.channel-item');
         const targetGroup = list.dataset.group;
         const ids = channelDragIds;
-        const validTarget = (target && !ids.includes(target.dataset.id)) ? target : null;
+        const validTarget = target && !ids.includes(target.dataset.id) ? target : null;
         if (validTarget) validTarget.classList.remove('drag-over-top', 'drag-over-bottom');
         channelDragSrc = null; // clear before DOM mutation so dragend fires on detached element harmlessly
         channelDragIds = null;
@@ -929,8 +980,6 @@ function initChannelDrag(list) {
     });
 }
 
-function syncChannelOrderFromDOM() { }
-
 // Moves one or more channels (by id) to `targetGroup`, inserted either before/after
 // `anchorId` or appended to the end of the group — preserving the moved channels'
 // relative order to each other (so a multi-selection drag keeps its shape).
@@ -939,7 +988,9 @@ function moveChannelsInState(ids, targetGroup, anchorId, position) {
     const moving = state.channels.filter(ch => idSet.has(ch.id));
     if (!moving.length) return;
     state.channels = state.channels.filter(ch => !idSet.has(ch.id));
-    moving.forEach(ch => { ch.group = targetGroup; });
+    moving.forEach(ch => {
+        ch.group = targetGroup;
+    });
 
     let insertAt = -1;
     if (anchorId && !idSet.has(anchorId)) {
@@ -947,7 +998,7 @@ function moveChannelsInState(ids, targetGroup, anchorId, position) {
         if (anchorIdx !== -1) insertAt = position === 'before' ? anchorIdx : anchorIdx + 1;
     }
     if (insertAt === -1) {
-        const lastInGroup = state.channels.reduce((last, ch, i) => ch.group === targetGroup ? i : last, -1);
+        const lastInGroup = state.channels.reduce((last, ch, i) => (ch.group === targetGroup ? i : last), -1);
         insertAt = lastInGroup + 1;
     }
     state.channels.splice(insertAt, 0, ...moving);
@@ -1001,10 +1052,6 @@ function rerenderAllLists() {
     syncSelectionUI();
 }
 
-function rerenderOtherPaneLists(activeContainer) {
-    rerenderAllLists();
-}
-
 // ─── Bulk selection ───────────────────────────────────────────────────────────
 function syncSelectionUI() {
     [groupsContainer, groupsContainerB].forEach(container => {
@@ -1021,10 +1068,12 @@ function syncSelectionUI() {
 function updateBulkToolbar() {
     const toolbar = document.getElementById('bulk-toolbar');
     const count = selectedIds.size;
-    if (count === 0) { toolbar.classList.add('hidden'); return; }
+    if (count === 0) {
+        toolbar.classList.add('hidden');
+        return;
+    }
     toolbar.classList.remove('hidden');
-    document.getElementById('bulk-count').textContent =
-        `${count} channel${count === 1 ? '' : 's'} selected`;
+    document.getElementById('bulk-count').textContent = `${count} channel${count === 1 ? '' : 's'} selected`;
     const sel = document.getElementById('bulk-move-select');
     sel.innerHTML = '<option value="">Move to group…</option>';
     for (const g of state.groups) {
@@ -1042,7 +1091,8 @@ document.getElementById('bulk-enable-btn').addEventListener('click', () => {
         if (idx !== -1) state.channels[idx] = { ...state.channels[idx], disabled: false };
     });
     const count = selectedIds.size;
-    selectedIds.clear(); lastSelectedId = null;
+    selectedIds.clear();
+    lastSelectedId = null;
     rerenderAllLists();
     markDirty(true);
     showToast(`Enabled ${count} channel${count === 1 ? '' : 's'}`, 'success');
@@ -1055,7 +1105,8 @@ document.getElementById('bulk-disable-btn').addEventListener('click', () => {
         if (idx !== -1) state.channels[idx] = { ...state.channels[idx], disabled: true };
     });
     const count = selectedIds.size;
-    selectedIds.clear(); lastSelectedId = null;
+    selectedIds.clear();
+    lastSelectedId = null;
     rerenderAllLists();
     markDirty(true);
     showToast(`Disabled ${count} channel${count === 1 ? '' : 's'}`, 'success');
@@ -1081,14 +1132,16 @@ document.getElementById('bulk-move-select').addEventListener('change', e => {
         groupCounters.set(ch.group, ch.order + 1);
     });
     if (!state.groups.includes(targetGroup)) state.groups.push(targetGroup);
-    selectedIds.clear(); lastSelectedId = null;
+    selectedIds.clear();
+    lastSelectedId = null;
     rerenderAllLists();
     markDirty(true);
     showToast(`Moved ${count} channel${count === 1 ? '' : 's'} to “${targetGroup}”`, 'success');
 });
 
 document.getElementById('bulk-deselect-btn').addEventListener('click', () => {
-    selectedIds.clear(); lastSelectedId = null;
+    selectedIds.clear();
+    lastSelectedId = null;
     syncSelectionUI();
 });
 
@@ -1105,7 +1158,12 @@ document.getElementById('add-group-btn').addEventListener('click', async () => {
     state.customGroups.push(trimmed);
     renderAll();
     try {
-        await api('POST', '/save', { channels: state.channels, groups: state.groups, disabledGroups: state.disabledGroups, customGroups: state.customGroups });
+        await api('POST', '/save', {
+            channels: state.channels,
+            groups: state.groups,
+            disabledGroups: state.disabledGroups,
+            customGroups: state.customGroups,
+        });
         markDirty(false);
         showToast(`Group "${trimmed}" created`, 'success');
     } catch (err) {
@@ -1124,7 +1182,12 @@ function markDirty(dirty) {
 saveBtn.addEventListener('click', async () => {
     try {
         saveBtn.disabled = true;
-        await api('POST', '/save', { channels: state.channels, groups: state.groups, disabledGroups: state.disabledGroups, customGroups: state.customGroups });
+        await api('POST', '/save', {
+            channels: state.channels,
+            groups: state.groups,
+            disabledGroups: state.disabledGroups,
+            customGroups: state.customGroups,
+        });
         showToast('Order saved!', 'success');
         markDirty(false);
     } catch (err) {
@@ -1260,7 +1323,10 @@ document.getElementById('clear-playlist-btn').addEventListener('click', async ()
 // ─── Fetch source ─────────────────────────────────────────────────────────────
 fetchSourceBtn.addEventListener('click', async () => {
     const url = sourceUrlInput.value.trim();
-    if (!url) { showToast('Enter a source URL', 'error'); return; }
+    if (!url) {
+        showToast('Enter a source URL', 'error');
+        return;
+    }
     fetchSourceBtn.disabled = true;
     fetchSourceBtn.innerHTML = '<span class="spinner"></span>Fetching...';
     try {
@@ -1311,7 +1377,7 @@ document.getElementById('export-btn').addEventListener('click', () => {
 });
 
 // ─── Import ───────────────────────────────────────────────────────────────────
-document.getElementById('import-input').addEventListener('change', async (e) => {
+document.getElementById('import-input').addEventListener('change', async e => {
     const file = e.target.files[0];
     if (!file) return;
     e.target.value = '';
@@ -1328,7 +1394,7 @@ document.getElementById('import-input').addEventListener('change', async (e) => 
     }
     const ok = confirm(
         `Import backup from ${bundle.exportedAt ? new Date(bundle.exportedAt).toLocaleString() : 'unknown date'}?\n\n` +
-        `This will replace all current settings, channels, and groups.\n\nClick OK to proceed.`
+            `This will replace all current settings, channels, and groups.\n\nClick OK to proceed.`,
     );
     if (!ok) return;
     try {
@@ -1353,14 +1419,14 @@ document.getElementById('reset-btn').addEventListener('click', async () => {
     }
     const ok = confirm(
         'Reset everything?\n\n' +
-        'This will:\n' +
-        '  • Re-fetch the original source playlist\n' +
-        '  • Restore the original channel and group order\n' +
-        '  • Remove all custom groups\n' +
-        '  • Re-enable all disabled groups and channels\n' +
-        '  • Reset the auto-sync schedule to daily 4AM\n\n' +
-        'All your customisations will be lost. This cannot be undone.\n\n' +
-        'Click OK to reset.'
+            'This will:\n' +
+            '  • Re-fetch the original source playlist\n' +
+            '  • Restore the original channel and group order\n' +
+            '  • Remove all custom groups\n' +
+            '  • Re-enable all disabled groups and channels\n' +
+            '  • Reset the auto-sync schedule to daily 4AM\n\n' +
+            'All your customisations will be lost. This cannot be undone.\n\n' +
+            'Click OK to reset.',
     );
     if (!ok) return;
     const btn = document.getElementById('reset-btn');
@@ -1395,7 +1461,7 @@ const CRON_DESCRIPTIONS = {
     '0 */6 * * *': 'Every 6 hours',
     '0 * * * *': 'Every hour',
     '0 4 * * 1': 'Every Monday at 04:00',
-    'manual': 'Manual sync only (no auto-sync)',
+    manual: 'Manual sync only (no auto-sync)',
 };
 
 function updateCronPreview(expr) {
@@ -1466,7 +1532,9 @@ async function loadCronConfig() {
                 cronTimezoneSelect.value = data.timezone;
             }
         }
-    } catch { }
+    } catch {
+        // timezone list is optional
+    }
 }
 
 // ─── Expand / Collapse all ──────────────────────────────────────────────────
@@ -1475,7 +1543,9 @@ function expandAll(container) {
     const activeSearch = search.length >= 3 ? search : '';
     container.querySelectorAll('.group-card:not(.group-vod) .channel-list').forEach(list => {
         if (!list.dataset.rendered) {
-            populateList(list, list._channelsData || [], activeSearch, () => { list.style.display = ''; });
+            populateList(list, list._channelsData || [], activeSearch, () => {
+                list.style.display = '';
+            });
         } else {
             list.style.display = '';
         }
@@ -1588,17 +1658,26 @@ document.getElementById('security-save-btn')?.addEventListener('click', async ()
     const newPw = document.getElementById('security-new-pw').value;
     const confirmPw = document.getElementById('security-confirm-pw').value;
 
-    if (!newPw) { showToast('New password cannot be empty', 'error'); return; }
-    if (newPw !== confirmPw) { showToast('Passwords do not match', 'error'); return; }
+    if (!newPw) {
+        showToast('New password cannot be empty', 'error');
+        return;
+    }
+    if (newPw !== confirmPw) {
+        showToast('Passwords do not match', 'error');
+        return;
+    }
 
     try {
         const res = await fetch('/api/auth/password', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ currentPassword: currentPw, newPassword: newPw })
+            body: JSON.stringify({ currentPassword: currentPw, newPassword: newPw }),
         });
         const data = await res.json();
-        if (!res.ok) { showToast(data.error || 'Error setting password', 'error'); return; }
+        if (!res.ok) {
+            showToast(data.error || 'Error setting password', 'error');
+            return;
+        }
         showToast('Password saved', 'success');
         document.getElementById('security-current-pw').value = '';
         document.getElementById('security-new-pw').value = '';
@@ -1618,10 +1697,13 @@ document.getElementById('security-remove-btn')?.addEventListener('click', async 
         const res = await fetch('/api/auth/password', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ currentPassword: currentPw, newPassword: '' })
+            body: JSON.stringify({ currentPassword: currentPw, newPassword: '' }),
         });
         const data = await res.json();
-        if (!res.ok) { showToast(data.error || 'Error removing password', 'error'); return; }
+        if (!res.ok) {
+            showToast(data.error || 'Error removing password', 'error');
+            return;
+        }
         showToast('Password protection removed', 'success');
         document.getElementById('security-current-pw').value = '';
         document.getElementById('security-new-pw').value = '';

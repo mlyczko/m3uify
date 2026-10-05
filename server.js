@@ -5,6 +5,8 @@ const fetch = require('node-fetch');
 const cron = require('node-cron');
 const { v4: uuidv4 } = require('uuid');
 const { parseM3U, serializeM3U } = require('./m3uParser');
+const { mergeChannels, buildGroupOrder } = require('./playlistMerge');
+const { hashPassword, verifyPassword } = require('./password');
 const { loadPlaylist, savePlaylist, loadConfig, saveConfig } = require('./storage');
 
 const { version: APP_VERSION } = require('./package.json');
@@ -20,121 +22,13 @@ app.use(express.json({ limit: '300mb' }));
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
 function getOrCreateToken() {
-    let config = loadConfig();
+    const config = loadConfig();
     if (!config.token) {
         config.token = uuidv4();
         saveConfig(config);
         console.log(`Generated playlist token: ${config.token}`);
     }
     return config.token;
-}
-
-/**
- * Merge freshly fetched channels into existing playlist:
- * - Add new channels (not present by URL)
- * - Remove channels whose URL is no longer in source
- * - Preserve user ordering for existing channels
- */
-function mergeChannels(existing, fresh) {
-    const freshByUrl = new Map(fresh.map(ch => [ch.url, ch]));
-    // Fallback match by tvg-id (non-empty) or name — handles token/URL changes in same list
-    const freshByTvgId = new Map(
-        fresh.filter(ch => ch.tvgId).map(ch => [ch.tvgId, ch])
-    );
-    const freshByName = new Map(fresh.map(ch => [ch.name, ch]));
-
-    function findFresh(ch) {
-        return freshByUrl.get(ch.url)
-            || (ch.tvgId && freshByTvgId.get(ch.tvgId))
-            || freshByName.get(ch.name)
-            || null;
-    }
-
-    // Keep existing channels that still exist in fresh (by URL, tvg-id, or name)
-    const kept = existing.filter(ch => findFresh(ch) !== null);
-
-    // New channels: in fresh but not matched by any existing channel
-    const matchedFreshUrls = new Set();
-    kept.forEach(ch => {
-        const f = findFresh(ch);
-        if (f) matchedFreshUrls.add(f.url);
-    });
-    const added = fresh.filter(ch => !matchedFreshUrls.has(ch.url));
-
-    // Compute max order per group among kept channels so new channels can be appended after them
-    const maxOrderByGroup = new Map();
-    for (const ch of kept) {
-        const cur = maxOrderByGroup.get(ch.group) ?? -1;
-        if ((ch.order ?? 0) > cur) maxOrderByGroup.set(ch.group, ch.order ?? 0);
-    }
-    const newCountByGroup = new Map();
-    const keptSet = new Set(kept);
-
-    // Assign stable ids, update stream URL and attributes from fresh
-    const merged = [...kept, ...added].map((ch, idx) => {
-        const freshCh = findFresh(ch) || ch;
-        let order;
-        if (keptSet.has(ch)) {
-            // Existing channel — preserve stored order
-            order = ch.order ?? idx;
-        } else {
-            // New channel — place at the end of its group so it doesn't displace existing channels
-            const g = ch.group || freshCh.group;
-            const maxOrd = maxOrderByGroup.get(g) ?? -1;
-            const newCount = newCountByGroup.get(g) ?? 0;
-            order = maxOrd + 1 + newCount;
-            newCountByGroup.set(g, newCount + 1);
-        }
-        return {
-            id: ch.id || uuidv4(),
-            name: ch.customName || freshCh.name,
-            customName: ch.customName || null,
-            group: ch.group,  // preserve user-renamed group
-            originalGroup: ch.originalGroup || freshCh.group,  // always the source group
-            logo: freshCh.logo,
-            tvgId: freshCh.tvgId,
-            tvgName: freshCh.tvgName,
-            extraAttrs: freshCh.extraAttrs || '',
-            url: freshCh.url,  // always use fresh URL (token may have changed)
-            order,
-            disabled: ch.disabled || false,  // preserve user's disabled flag
-        };
-    });
-
-    // Deduplicate by URL — keep first occurrence, but prefer entries with user customisations
-    const seenUrls = new Map(); // url -> index in deduped array
-    const deduped = [];
-    for (const ch of merged) {
-        if (!seenUrls.has(ch.url)) {
-            seenUrls.set(ch.url, deduped.length);
-            deduped.push(ch);
-        } else {
-            // If this duplicate carries user customisations and the kept one doesn't, swap it in
-            const existingIdx = seenUrls.get(ch.url);
-            const kept = deduped[existingIdx];
-            const thisHasCustom = ch.customName || ch.disabled || ch.group !== ch.originalGroup;
-            const keptHasCustom = kept.customName || kept.disabled || kept.group !== kept.originalGroup;
-            if (thisHasCustom && !keptHasCustom) {
-                deduped[existingIdx] = ch;
-            }
-        }
-    }
-
-    return deduped;
-}
-
-function buildGroupOrder(channels, existingGroups) {
-    const seen = new Set(existingGroups);
-    const groups = [...existingGroups];
-    for (const ch of channels) {
-        if (!seen.has(ch.group)) {
-            seen.add(ch.group);
-            groups.push(ch.group);
-        }
-    }
-    // Remove groups that no longer have channels
-    const activeGroups = new Set(channels.map(ch => ch.group));
-    return groups.filter(g => activeGroups.has(g));
 }
 
 const MIN_SYNC_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
@@ -144,7 +38,9 @@ async function fetchAndSync(sourceUrl, force = false) {
     const now = Date.now();
     if (!force && now - lastSyncTime < MIN_SYNC_INTERVAL_MS) {
         const wait = Math.ceil((MIN_SYNC_INTERVAL_MS - (now - lastSyncTime)) / 1000);
-        throw new Error(`Too soon — last sync was ${Math.floor((now - lastSyncTime) / 1000)}s ago. Wait ${wait}s or use manual Sync Now.`);
+        throw new Error(
+            `Too soon — last sync was ${Math.floor((now - lastSyncTime) / 1000)}s ago. Wait ${wait}s or use manual Sync Now.`,
+        );
     }
     lastSyncTime = now;
     console.log(`Syncing from ${sourceUrl}...`);
@@ -181,30 +77,19 @@ function getAuthState() {
     return { enabled: !!config.passwordHash, managedByEnv: false, hash: config.passwordHash || null };
 }
 
-function hashPassword(password) {
-    const salt = crypto.randomBytes(16).toString('hex');
-    const hash = crypto.pbkdf2Sync(password, salt, 100000, 64, 'sha256').toString('hex');
-    return `pbkdf2:${salt}:${hash}`;
-}
-
-function verifyPassword(provided, stored) {
-    if (!stored || !stored.startsWith('pbkdf2:')) return false;
-    const [, salt, expectedHash] = stored.split(':');
-    const candidateHash = crypto.pbkdf2Sync(provided, salt, 100000, 64, 'sha256').toString('hex');
-    try {
-        return crypto.timingSafeEqual(Buffer.from(candidateHash, 'hex'), Buffer.from(expectedHash, 'hex'));
-    } catch { return false; }
-}
-
 function verifyLogin(provided) {
     if (!provided) return false;
     const auth = getAuthState();
     if (!auth.enabled) return false;
     if (auth.managedByEnv) {
         try {
-            return provided.length === ADMIN_PASSWORD.length &&
-                crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(ADMIN_PASSWORD));
-        } catch { return false; }
+            return (
+                provided.length === ADMIN_PASSWORD.length &&
+                crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(ADMIN_PASSWORD))
+            );
+        } catch {
+            return false;
+        }
     }
     return verifyPassword(provided, auth.hash);
 }
@@ -233,7 +118,7 @@ function getOrCreateSessionSecret() {
 function makeAuthToken() {
     const secret = getOrCreateSessionSecret();
     const auth = getAuthState();
-    const key = auth.managedByEnv ? ADMIN_PASSWORD : (auth.hash || '');
+    const key = auth.managedByEnv ? ADMIN_PASSWORD : auth.hash || '';
     return crypto.createHmac('sha256', secret).update(key).digest('hex');
 }
 
@@ -242,7 +127,9 @@ function isValidCookie(value) {
     try {
         const expected = makeAuthToken();
         return crypto.timingSafeEqual(Buffer.from(value, 'hex'), Buffer.from(expected, 'hex'));
-    } catch { return false; }
+    } catch {
+        return false;
+    }
 }
 
 const loginAttempts = new Map();
@@ -267,7 +154,9 @@ function recordFailedLogin(ip) {
     loginAttempts.set(ip, e);
 }
 
-function clearLoginAttempts(ip) { loginAttempts.delete(ip); }
+function clearLoginAttempts(ip) {
+    loginAttempts.delete(ip);
+}
 
 function authMiddleware(req, res, next) {
     if (!getAuthState().enabled) return next();
@@ -327,13 +216,15 @@ app.get('/auth/logout', (req, res) => {
 });
 
 app.use(authMiddleware);
-app.use(express.static(path.join(__dirname, 'public'), {
-    setHeaders: (res, filePath) => {
-        if (/\.(html|js|css)$/.test(filePath)) {
-            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-        }
-    }
-}));
+app.use(
+    express.static(path.join(__dirname, 'public'), {
+        setHeaders: (res, filePath) => {
+            if (/\.(html|js|css)$/.test(filePath)) {
+                res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+            }
+        },
+    }),
+);
 
 // ─── Routes ─────────────────────────────────────────────────────────────────
 
@@ -387,7 +278,14 @@ app.get('/api/download', (req, res) => {
 app.get('/api/playlist', (req, res) => {
     const playlist = loadPlaylist();
     const config = loadConfig();
-    res.json({ ...playlist, epgUrls: playlist.epgUrls || [], token: config.token, version: APP_VERSION, authEnabled: getAuthState().enabled, managedByEnv: getAuthState().managedByEnv });
+    res.json({
+        ...playlist,
+        epgUrls: playlist.epgUrls || [],
+        token: config.token,
+        version: APP_VERSION,
+        authEnabled: getAuthState().enabled,
+        managedByEnv: getAuthState().managedByEnv,
+    });
 });
 
 // Import M3U text manually
@@ -397,7 +295,7 @@ app.post('/api/import', async (req, res) => {
         if (!text && !sourceUrl) return res.status(400).json({ error: 'Provide text or sourceUrl' });
 
         let fresh;
-        let resolvedUrl = sourceUrl;
+        const resolvedUrl = sourceUrl;
 
         if (sourceUrl) {
             const fetchRes = await fetch(sourceUrl, { timeout: 30000 });
@@ -422,7 +320,14 @@ app.post('/api/import', async (req, res) => {
         savePlaylist(updated);
 
         const config = loadConfig();
-        res.json({ ...updated, epgUrls: updated.epgUrls || [], token: config.token, version: APP_VERSION, authEnabled: getAuthState().enabled, managedByEnv: getAuthState().managedByEnv });
+        res.json({
+            ...updated,
+            epgUrls: updated.epgUrls || [],
+            token: config.token,
+            version: APP_VERSION,
+            authEnabled: getAuthState().enabled,
+            managedByEnv: getAuthState().managedByEnv,
+        });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: err.message });
@@ -439,9 +344,11 @@ app.post('/api/save', (req, res) => {
         const playlist = loadPlaylist();
         const reordered = channels.map((ch, idx) => ({ ...ch, order: idx }));
         const updated = {
-            ...playlist, channels: reordered, groups,
-            disabledGroups: Array.isArray(disabledGroups) ? disabledGroups : (playlist.disabledGroups || []),
-            customGroups: Array.isArray(customGroups) ? customGroups : (playlist.customGroups || []),
+            ...playlist,
+            channels: reordered,
+            groups,
+            disabledGroups: Array.isArray(disabledGroups) ? disabledGroups : playlist.disabledGroups || [],
+            customGroups: Array.isArray(customGroups) ? customGroups : playlist.customGroups || [],
             epgUrls: Array.isArray(playlist.epgUrls) ? playlist.epgUrls : [],
         };
         savePlaylist(updated);
@@ -458,7 +365,14 @@ app.post('/api/source', async (req, res) => {
         if (!sourceUrl) return res.status(400).json({ error: 'sourceUrl required' });
         const updated = await fetchAndSync(sourceUrl, true); // force=true: user action, skip rate limit
         const config = loadConfig();
-        res.json({ ...updated, epgUrls: updated.epgUrls || [], token: config.token, version: APP_VERSION, authEnabled: getAuthState().enabled, managedByEnv: getAuthState().managedByEnv });
+        res.json({
+            ...updated,
+            epgUrls: updated.epgUrls || [],
+            token: config.token,
+            version: APP_VERSION,
+            authEnabled: getAuthState().enabled,
+            managedByEnv: getAuthState().managedByEnv,
+        });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: err.message });
@@ -472,7 +386,14 @@ app.post('/api/sync', async (req, res) => {
         if (!playlist.sourceUrl) return res.status(400).json({ error: 'No source URL configured' });
         const updated = await fetchAndSync(playlist.sourceUrl, true); // force=true for manual
         const config = loadConfig();
-        res.json({ ...updated, epgUrls: updated.epgUrls || [], token: config.token, version: APP_VERSION, authEnabled: getAuthState().enabled, managedByEnv: getAuthState().managedByEnv });
+        res.json({
+            ...updated,
+            epgUrls: updated.epgUrls || [],
+            token: config.token,
+            version: APP_VERSION,
+            authEnabled: getAuthState().enabled,
+            managedByEnv: getAuthState().managedByEnv,
+        });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: err.message });
@@ -489,9 +410,23 @@ app.post('/api/reset', async (req, res) => {
         if (!res2.ok) throw new Error(`Fetch failed: ${res2.status}`);
         const text = await res2.text();
         const fresh = parseM3U(text);
-        const channels = fresh.map((ch, idx) => ({ ...ch, id: uuidv4(), order: idx, disabled: false, originalGroup: ch.group }));
+        const channels = fresh.map((ch, idx) => ({
+            ...ch,
+            id: uuidv4(),
+            order: idx,
+            disabled: false,
+            originalGroup: ch.group,
+        }));
         const groups = [...new Set(channels.map(ch => ch.group))];
-        const reset = { channels, groups, disabledGroups: [], customGroups: [], epgUrls: [], sourceUrl, lastSync: new Date().toISOString() };
+        const reset = {
+            channels,
+            groups,
+            disabledGroups: [],
+            customGroups: [],
+            epgUrls: [],
+            sourceUrl,
+            lastSync: new Date().toISOString(),
+        };
         savePlaylist(reset);
         const config = loadConfig();
         config.cronExpression = DEFAULT_CRON;
@@ -499,7 +434,15 @@ app.post('/api/reset', async (req, res) => {
         saveConfig(config);
         startCron(DEFAULT_CRON, config.cronTimezone);
         console.log(`Reset complete. ${channels.length} channels, ${groups.length} groups.`);
-        res.json({ ...reset, token: config.token, cronExpression: DEFAULT_CRON, cronTimezone: config.cronTimezone, version: APP_VERSION, authEnabled: getAuthState().enabled, managedByEnv: getAuthState().managedByEnv });
+        res.json({
+            ...reset,
+            token: config.token,
+            cronExpression: DEFAULT_CRON,
+            cronTimezone: config.cronTimezone,
+            version: APP_VERSION,
+            authEnabled: getAuthState().enabled,
+            managedByEnv: getAuthState().managedByEnv,
+        });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: err.message });
@@ -517,8 +460,13 @@ app.post('/api/epg', (req, res) => {
     const { url } = req.body || {};
     if (!url || typeof url !== 'string') return res.status(400).json({ error: 'url required' });
     let parsed;
-    try { parsed = new URL(url); } catch { return res.status(400).json({ error: 'Invalid URL' }); }
-    if (!['http:', 'https:'].includes(parsed.protocol)) return res.status(400).json({ error: 'Only http/https URLs are allowed' });
+    try {
+        parsed = new URL(url);
+    } catch {
+        return res.status(400).json({ error: 'Invalid URL' });
+    }
+    if (!['http:', 'https:'].includes(parsed.protocol))
+        return res.status(400).json({ error: 'Only http/https URLs are allowed' });
     const playlist = loadPlaylist();
     const epgUrls = playlist.epgUrls || [];
     if (epgUrls.includes(url)) return res.status(409).json({ error: 'URL already exists' });
@@ -539,7 +487,15 @@ app.delete('/api/epg', (req, res) => {
 
 // Clear playlist — wipe all data, keep token
 app.post('/api/clear', (req, res) => {
-    const empty = { channels: [], groups: [], disabledGroups: [], customGroups: [], epgUrls: [], sourceUrl: null, lastSync: null };
+    const empty = {
+        channels: [],
+        groups: [],
+        disabledGroups: [],
+        customGroups: [],
+        epgUrls: [],
+        sourceUrl: null,
+        lastSync: null,
+    };
     savePlaylist(empty);
     const config = loadConfig();
     config.cronExpression = DEFAULT_CRON;
@@ -547,7 +503,15 @@ app.post('/api/clear', (req, res) => {
     saveConfig(config);
     startCron(DEFAULT_CRON, config.cronTimezone);
     console.log('Playlist cleared.');
-    res.json({ ...empty, token: config.token, cronExpression: DEFAULT_CRON, cronTimezone: config.cronTimezone, version: APP_VERSION, authEnabled: getAuthState().enabled, managedByEnv: getAuthState().managedByEnv });
+    res.json({
+        ...empty,
+        token: config.token,
+        cronExpression: DEFAULT_CRON,
+        cronTimezone: config.cronTimezone,
+        version: APP_VERSION,
+        authEnabled: getAuthState().enabled,
+        managedByEnv: getAuthState().managedByEnv,
+    });
 });
 
 // ─── Export / Import ─────────────────────────────────────────────────────────
@@ -559,7 +523,10 @@ app.get('/api/backup/export', (req, res) => {
         version: 1,
         exportedAt: new Date().toISOString(),
         playlist,
-        config: { cronExpression: config.cronExpression || DEFAULT_CRON, cronTimezone: config.cronTimezone || DEFAULT_TIMEZONE },
+        config: {
+            cronExpression: config.cronExpression || DEFAULT_CRON,
+            cronTimezone: config.cronTimezone || DEFAULT_TIMEZONE,
+        },
     };
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Content-Disposition', `attachment; filename="m3uify-backup-${Date.now()}.json"`);
@@ -582,7 +549,16 @@ app.post('/api/backup/import', (req, res) => {
         }
     }
     const config = loadConfig();
-    res.json({ ...bundle.playlist, epgUrls: bundle.playlist.epgUrls || [], token: config.token, cronExpression: config.cronExpression || DEFAULT_CRON, cronTimezone: config.cronTimezone || DEFAULT_TIMEZONE, version: APP_VERSION, authEnabled: getAuthState().enabled, managedByEnv: getAuthState().managedByEnv });
+    res.json({
+        ...bundle.playlist,
+        epgUrls: bundle.playlist.epgUrls || [],
+        token: config.token,
+        cronExpression: config.cronExpression || DEFAULT_CRON,
+        cronTimezone: config.cronTimezone || DEFAULT_TIMEZONE,
+        version: APP_VERSION,
+        authEnabled: getAuthState().enabled,
+        managedByEnv: getAuthState().managedByEnv,
+    });
 });
 
 // Get token info
@@ -603,7 +579,9 @@ app.post('/api/token/regenerate', (req, res) => {
 app.post('/api/auth/password', (req, res) => {
     const auth = getAuthState();
     if (auth.managedByEnv) {
-        return res.status(400).json({ error: 'Password is managed by the ADMIN_PASSWORD environment variable and cannot be changed here.' });
+        return res.status(400).json({
+            error: 'Password is managed by the ADMIN_PASSWORD environment variable and cannot be changed here.',
+        });
     }
     const { currentPassword, newPassword } = req.body || {};
     // If a password is already set, require the current one
@@ -650,17 +628,21 @@ function startCron(expression, timezone) {
         return;
     }
     const tz = timezone || loadConfig().cronTimezone || DEFAULT_TIMEZONE;
-    activeCronTask = cron.schedule(expression, async () => {
-        console.log(`Cron triggered [${expression}] (${tz})`);
-        const playlist = loadPlaylist();
-        if (playlist.sourceUrl) {
-            try {
-                await fetchAndSync(playlist.sourceUrl);
-            } catch (err) {
-                console.error('Cron sync failed:', err.message);
+    activeCronTask = cron.schedule(
+        expression,
+        async () => {
+            console.log(`Cron triggered [${expression}] (${tz})`);
+            const playlist = loadPlaylist();
+            if (playlist.sourceUrl) {
+                try {
+                    await fetchAndSync(playlist.sourceUrl);
+                } catch (err) {
+                    console.error('Cron sync failed:', err.message);
+                }
             }
-        }
-    }, { timezone: tz });
+        },
+        { timezone: tz },
+    );
     console.log(`Cron scheduled: ${expression} (${tz})`);
 }
 

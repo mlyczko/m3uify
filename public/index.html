@@ -1,247 +1,306 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>M3Uify</title>
+        <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+        <link rel="stylesheet" href="style.css" />
+        <!-- apply saved theme before first paint to prevent flash -->
+        <script>
+            (function () {
+                var t = localStorage.getItem('m3uify_theme');
+                if (t === 'light') document.documentElement.setAttribute('data-theme', 'light');
+            })();
+        </script>
+    </head>
 
-<head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>M3Uify</title>
-    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-    <link rel="stylesheet" href="style.css" />
-    <!-- apply saved theme before first paint to prevent flash -->
-    <script>(function () { var t = localStorage.getItem('m3uify_theme'); if (t === 'light') document.documentElement.setAttribute('data-theme', 'light'); })()</script>
-</head>
-
-<body>
-    <div id="app">
-        <!-- Sidebar -->
-        <aside id="sidebar">
-            <div class="logo">
-                <div class="logo-icon">📺</div>
-                <span class="logo-text">M3Uify</span>
-                <span id="app-version"></span>
-                <button id="logout-btn" class="icon-btn" title="Sign out" style="display:none;margin-left:auto">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
-                        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                        <polyline points="16 17 21 12 16 7" />
-                        <line x1="21" y1="12" x2="9" y2="12" />
-                    </svg>
-                </button>
-            </div>
-
-            <section class="sidebar-section">
-                <h3>Playlist URL</h3>
-                <div id="playlist-url-box">
-                    <span id="playlist-url-text">Loading...</span>
-                    <button id="copy-url-btn" title="Copy URL">⎘</button>
+    <body>
+        <div id="app">
+            <!-- Sidebar -->
+            <aside id="sidebar">
+                <div class="logo">
+                    <div class="logo-icon">📺</div>
+                    <span class="logo-text">M3Uify</span>
+                    <span id="app-version"></span>
+                    <button id="logout-btn" class="icon-btn" title="Sign out" style="display: none; margin-left: auto">
+                        <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            width="16"
+                            height="16"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                        >
+                            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                            <polyline points="16 17 21 12 16 7" />
+                            <line x1="21" y1="12" x2="9" y2="12" />
+                        </svg>
+                    </button>
                 </div>
-                <small>Use this URL in your IPTV player</small>
-                <button id="regen-token-btn" class="btn-secondary">Generate New Token</button>
-            </section>
 
-            <section class="sidebar-section">
-                <h3>Source M3U</h3>
-                <input type="text" id="source-url-input" placeholder="http://..." />
-                <button id="fetch-source-btn" class="btn-primary">Fetch & Set Source</button> <button
-                    id="clear-playlist-btn" class="btn-danger">✕ Clear Playlist</button>
-            </section>
-
-            <section class="sidebar-section">
-                <h3>EPG Sources</h3>
-                <div id="epg-url-list"></div>
-                <div class="epg-add-row">
-                    <input type="text" id="epg-url-input" placeholder="http://epg.example.com/guide.xml" />
-                    <button id="epg-add-btn" class="btn-primary">Add</button>
-                </div>
-                <small>EPG URLs are added to the playlist M3U header (url-tvg)</small>
-            </section>
-
-            <section class="sidebar-section">
-                <h3>Sync</h3>
-                <div id="last-sync-info">Last sync: —</div>
-                <button id="sync-now-btn" class="btn-secondary">Sync Now</button>
-
-                <div class="cron-builder">
-                    <label class="cron-label">Auto-sync schedule</label>
-                    <input type="text" id="cron-input" placeholder="0 4 * * *" spellcheck="false" />
-                    <div class="cron-presets">
-                        <button class="cron-preset" data-expr="0 4 * * *">Daily 4AM</button>
-                        <button class="cron-preset" data-expr="0 */6 * * *">Every 6h</button>
-                        <button class="cron-preset" data-expr="0 * * * *">Hourly</button>
-                        <button class="cron-preset" data-expr="0 4 * * 1">Weekly Mon</button>
-                        <button class="cron-preset" data-expr="manual">Manual only</button>
+                <section class="sidebar-section">
+                    <h3>Playlist URL</h3>
+                    <div id="playlist-url-box">
+                        <span id="playlist-url-text">Loading...</span>
+                        <button id="copy-url-btn" title="Copy URL">⎘</button>
                     </div>
-                    <div id="cron-preview"></div>
-                    <label class="cron-label">Timezone</label>
-                    <select id="cron-timezone">
-                        <optgroup label="Europe">
-                            <option value="Europe/Warsaw">Europe/Warsaw (CET/CEST)</option>
-                            <option value="Europe/London">Europe/London (GMT/BST)</option>
-                            <option value="Europe/Paris">Europe/Paris (CET/CEST)</option>
-                            <option value="Europe/Berlin">Europe/Berlin (CET/CEST)</option>
-                            <option value="Europe/Rome">Europe/Rome (CET/CEST)</option>
-                            <option value="Europe/Madrid">Europe/Madrid (CET/CEST)</option>
-                            <option value="Europe/Amsterdam">Europe/Amsterdam (CET/CEST)</option>
-                            <option value="Europe/Athens">Europe/Athens (EET/EEST)</option>
-                            <option value="Europe/Helsinki">Europe/Helsinki (EET/EEST)</option>
-                            <option value="Europe/Bucharest">Europe/Bucharest (EET/EEST)</option>
-                            <option value="Europe/Moscow">Europe/Moscow (MSK)</option>
-                            <option value="Europe/Istanbul">Europe/Istanbul (TRT)</option>
-                        </optgroup>
-                        <optgroup label="Americas">
-                            <option value="America/New_York">America/New_York (ET)</option>
-                            <option value="America/Chicago">America/Chicago (CT)</option>
-                            <option value="America/Denver">America/Denver (MT)</option>
-                            <option value="America/Los_Angeles">America/Los_Angeles (PT)</option>
-                            <option value="America/Toronto">America/Toronto (ET)</option>
-                            <option value="America/Sao_Paulo">America/Sao_Paulo (BRT)</option>
-                        </optgroup>
-                        <optgroup label="Asia / Pacific">
-                            <option value="Asia/Dubai">Asia/Dubai (GST)</option>
-                            <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
-                            <option value="Asia/Bangkok">Asia/Bangkok (ICT)</option>
-                            <option value="Asia/Singapore">Asia/Singapore (SGT)</option>
-                            <option value="Asia/Shanghai">Asia/Shanghai (CST)</option>
-                            <option value="Asia/Tokyo">Asia/Tokyo (JST)</option>
-                            <option value="Australia/Sydney">Australia/Sydney (AEST/AEDT)</option>
-                            <option value="Pacific/Auckland">Pacific/Auckland (NZST/NZDT)</option>
-                        </optgroup>
-                        <optgroup label="Other">
-                            <option value="UTC">UTC</option>
-                        </optgroup>
-                    </select>
-                    <button id="cron-save-btn" class="btn-primary">Save Schedule</button>
-                </div>
-            </section>
+                    <small>Use this URL in your IPTV player</small>
+                    <button id="regen-token-btn" class="btn-secondary">Generate New Token</button>
+                </section>
 
-            <section class="sidebar-section" id="security-section" style="display:none">
-                <h3>Security</h3>
-                <p id="security-env-note" class="sidebar-note" style="display:none">
-                    Password managed by the <code>ADMIN_PASSWORD</code> environment variable.
-                </p>
-                <div id="security-form">
-                    <div class="pw-wrap" id="security-current-pw-wrap" style="display:none">
-                        <input type="password" id="security-current-pw" placeholder="Current password"
-                            autocomplete="current-password" />
-                        <button type="button" class="pw-eye" data-target="security-current-pw"
-                            title="Show / hide">👁</button>
-                    </div>
-                    <div class="pw-wrap">
-                        <input type="password" id="security-new-pw" placeholder="New password"
-                            autocomplete="new-password" />
-                        <button type="button" class="pw-eye" data-target="security-new-pw"
-                            title="Show / hide">👁</button>
-                    </div>
-                    <div class="pw-wrap">
-                        <input type="password" id="security-confirm-pw" placeholder="Confirm new password"
-                            autocomplete="new-password" />
-                        <button type="button" class="pw-eye" data-target="security-confirm-pw"
-                            title="Show / hide">👁</button>
-                    </div>
-                    <button id="security-save-btn" class="btn-primary">Set Password</button>
-                    <button id="security-remove-btn" class="btn-danger" style="display:none">Remove Password</button>
-                </div>
-            </section>
-        </aside>
-        <div id="sidebar-backdrop"></div>
+                <section class="sidebar-section">
+                    <h3>Source M3U</h3>
+                    <input type="text" id="source-url-input" placeholder="http://..." />
+                    <button id="fetch-source-btn" class="btn-primary">Fetch & Set Source</button>
+                    <button id="clear-playlist-btn" class="btn-danger">✕ Clear Playlist</button>
+                </section>
 
-        <!-- Main content -->
-        <main id="main">
-            <div id="toolbar">
-                <div id="toolbar-primary">
-                    <div id="toolbar-primary-row1">
-                        <button id="sidebar-toggle" title="Toggle sidebar">☰</button>
-                        <div id="search-wrap">
-                            <input type="text" id="search-input" placeholder="Search channels..." />
-                            <button id="search-clear" title="Clear">&#x2715;</button>
+                <section class="sidebar-section">
+                    <h3>EPG Sources</h3>
+                    <div id="epg-url-list"></div>
+                    <div class="epg-add-row">
+                        <input type="text" id="epg-url-input" placeholder="http://epg.example.com/guide.xml" />
+                        <button id="epg-add-btn" class="btn-primary">Add</button>
+                    </div>
+                    <small>EPG URLs are added to the playlist M3U header (url-tvg)</small>
+                </section>
+
+                <section class="sidebar-section">
+                    <h3>Sync</h3>
+                    <div id="last-sync-info">Last sync: —</div>
+                    <button id="sync-now-btn" class="btn-secondary">Sync Now</button>
+
+                    <div class="cron-builder">
+                        <label class="cron-label">Auto-sync schedule</label>
+                        <input type="text" id="cron-input" placeholder="0 4 * * *" spellcheck="false" />
+                        <div class="cron-presets">
+                            <button class="cron-preset" data-expr="0 4 * * *">Daily 4AM</button>
+                            <button class="cron-preset" data-expr="0 */6 * * *">Every 6h</button>
+                            <button class="cron-preset" data-expr="0 * * * *">Hourly</button>
+                            <button class="cron-preset" data-expr="0 4 * * 1">Weekly Mon</button>
+                            <button class="cron-preset" data-expr="manual">Manual only</button>
                         </div>
-                        <span id="channel-count"></span>
+                        <div id="cron-preview"></div>
+                        <label class="cron-label">Timezone</label>
+                        <select id="cron-timezone">
+                            <optgroup label="Europe">
+                                <option value="Europe/Warsaw">Europe/Warsaw (CET/CEST)</option>
+                                <option value="Europe/London">Europe/London (GMT/BST)</option>
+                                <option value="Europe/Paris">Europe/Paris (CET/CEST)</option>
+                                <option value="Europe/Berlin">Europe/Berlin (CET/CEST)</option>
+                                <option value="Europe/Rome">Europe/Rome (CET/CEST)</option>
+                                <option value="Europe/Madrid">Europe/Madrid (CET/CEST)</option>
+                                <option value="Europe/Amsterdam">Europe/Amsterdam (CET/CEST)</option>
+                                <option value="Europe/Athens">Europe/Athens (EET/EEST)</option>
+                                <option value="Europe/Helsinki">Europe/Helsinki (EET/EEST)</option>
+                                <option value="Europe/Bucharest">Europe/Bucharest (EET/EEST)</option>
+                                <option value="Europe/Moscow">Europe/Moscow (MSK)</option>
+                                <option value="Europe/Istanbul">Europe/Istanbul (TRT)</option>
+                            </optgroup>
+                            <optgroup label="Americas">
+                                <option value="America/New_York">America/New_York (ET)</option>
+                                <option value="America/Chicago">America/Chicago (CT)</option>
+                                <option value="America/Denver">America/Denver (MT)</option>
+                                <option value="America/Los_Angeles">America/Los_Angeles (PT)</option>
+                                <option value="America/Toronto">America/Toronto (ET)</option>
+                                <option value="America/Sao_Paulo">America/Sao_Paulo (BRT)</option>
+                            </optgroup>
+                            <optgroup label="Asia / Pacific">
+                                <option value="Asia/Dubai">Asia/Dubai (GST)</option>
+                                <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
+                                <option value="Asia/Bangkok">Asia/Bangkok (ICT)</option>
+                                <option value="Asia/Singapore">Asia/Singapore (SGT)</option>
+                                <option value="Asia/Shanghai">Asia/Shanghai (CST)</option>
+                                <option value="Asia/Tokyo">Asia/Tokyo (JST)</option>
+                                <option value="Australia/Sydney">Australia/Sydney (AEST/AEDT)</option>
+                                <option value="Pacific/Auckland">Pacific/Auckland (NZST/NZDT)</option>
+                            </optgroup>
+                            <optgroup label="Other">
+                                <option value="UTC">UTC</option>
+                            </optgroup>
+                        </select>
+                        <button id="cron-save-btn" class="btn-primary">Save Schedule</button>
                     </div>
-                    <div id="toolbar-primary-row2">
-                        <div id="content-view-toggle" class="segmented-toggle" role="group" aria-label="Content type">
-                            <button type="button" class="segmented-btn" data-view="tv">📺 TV</button>
-                            <button type="button" class="segmented-btn" data-view="vod">🎬 VOD</button>
+                </section>
+
+                <section class="sidebar-section" id="security-section" style="display: none">
+                    <h3>Security</h3>
+                    <p id="security-env-note" class="sidebar-note" style="display: none">
+                        Password managed by the <code>ADMIN_PASSWORD</code> environment variable.
+                    </p>
+                    <div id="security-form">
+                        <div class="pw-wrap" id="security-current-pw-wrap" style="display: none">
+                            <input
+                                type="password"
+                                id="security-current-pw"
+                                placeholder="Current password"
+                                autocomplete="current-password"
+                            />
+                            <button type="button" class="pw-eye" data-target="security-current-pw" title="Show / hide">
+                                👁
+                            </button>
                         </div>
-                        <button id="theme-toggle" class="icon-btn" title="Toggle light / dark mode">🌙</button>
-                        <button id="save-btn" class="btn-primary" disabled>Save Changes</button>
+                        <div class="pw-wrap">
+                            <input
+                                type="password"
+                                id="security-new-pw"
+                                placeholder="New password"
+                                autocomplete="new-password"
+                            />
+                            <button type="button" class="pw-eye" data-target="security-new-pw" title="Show / hide">
+                                👁
+                            </button>
+                        </div>
+                        <div class="pw-wrap">
+                            <input
+                                type="password"
+                                id="security-confirm-pw"
+                                placeholder="Confirm new password"
+                                autocomplete="new-password"
+                            />
+                            <button type="button" class="pw-eye" data-target="security-confirm-pw" title="Show / hide">
+                                👁
+                            </button>
+                        </div>
+                        <button id="security-save-btn" class="btn-primary">Set Password</button>
+                        <button id="security-remove-btn" class="btn-danger" style="display: none">
+                            Remove Password
+                        </button>
+                    </div>
+                </section>
+            </aside>
+            <div id="sidebar-backdrop"></div>
+
+            <!-- Main content -->
+            <main id="main">
+                <div id="toolbar">
+                    <div id="toolbar-primary">
+                        <div id="toolbar-primary-row1">
+                            <button id="sidebar-toggle" title="Toggle sidebar">☰</button>
+                            <div id="search-wrap">
+                                <input type="text" id="search-input" placeholder="Search channels..." />
+                                <button id="search-clear" title="Clear">&#x2715;</button>
+                            </div>
+                            <span id="channel-count"></span>
+                        </div>
+                        <div id="toolbar-primary-row2">
+                            <div
+                                id="content-view-toggle"
+                                class="segmented-toggle"
+                                role="group"
+                                aria-label="Content type"
+                            >
+                                <button type="button" class="segmented-btn" data-view="tv">📺 TV</button>
+                                <button type="button" class="segmented-btn" data-view="vod">🎬 VOD</button>
+                            </div>
+                            <button id="theme-toggle" class="icon-btn" title="Toggle light / dark mode">🌙</button>
+                            <button id="save-btn" class="btn-primary" disabled>Save Changes</button>
+                        </div>
+                    </div>
+                    <div id="toolbar-secondary">
+                        <button id="add-group-btn" class="btn-secondary">＋ New Group</button>
+                        <button id="layout-btn" class="btn-secondary" title="Toggle 1 / 2 column layout">
+                            ⬜ 1 Column
+                        </button>
+                        <button id="download-m3u-btn" class="btn-secondary" title="Download modified M3U playlist">
+                            ⬇ Download M3U
+                        </button>
+                        <button id="export-btn" class="btn-secondary" title="Export all settings to a JSON file">
+                            ⬇ Export
+                        </button>
+                        <button id="import-btn" class="btn-secondary" title="Import settings from a JSON file">
+                            ⬆ Import
+                        </button>
+                        <input type="file" id="import-input" accept=".json,application/json" style="display: none" />
+                        <button id="reset-btn" class="btn-danger">Reset Everything</button>
                     </div>
                 </div>
-                <div id="toolbar-secondary">
-                    <button id="add-group-btn" class="btn-secondary">＋ New Group</button>
-                    <button id="layout-btn" class="btn-secondary" title="Toggle 1 / 2 column layout">⬜ 1 Column</button>
-                    <button id="download-m3u-btn" class="btn-secondary" title="Download modified M3U playlist">⬇
-                        Download M3U</button>
-                    <button id="export-btn" class="btn-secondary" title="Export all settings to a JSON file">⬇
-                        Export</button>
-                    <button id="import-btn" class="btn-secondary" title="Import settings from a JSON file">⬆
-                        Import</button>
-                    <input type="file" id="import-input" accept=".json,application/json" style="display:none;" />
-                    <button id="reset-btn" class="btn-danger">Reset Everything</button>
-                </div>
-            </div>
 
-            <div id="content-area">
-                <div id="empty-state">
-                    <div class="empty-icon">📋</div>
-                    <p>No channels yet. Fetch a source URL or paste an M3U list.</p>
-                </div>
-                <div id="dual-pane">
-                    <div id="pane-a-wrap">
-                        <div id="pane-a-toolbar" class="hidden">
-                            <button id="expand-all-btn" class="btn-secondary btn-sm" title="Expand all groups">⊞ Expand
-                                all</button>
-                            <button id="collapse-all-btn" class="btn-secondary btn-sm" title="Collapse all groups">⊟
-                                Collapse all</button>
-                        </div>
-                        <div id="bulk-toolbar" class="hidden">
-                            <span id="bulk-count"></span>
-                            <button id="bulk-enable-btn" class="btn-secondary btn-sm">Enable</button>
-                            <button id="bulk-disable-btn" class="btn-secondary btn-sm">Disable</button>
-                            <select id="bulk-move-select">
-                                <option value="">Move to group…</option>
-                            </select>
-                            <button id="bulk-deselect-btn" class="btn-secondary btn-sm" title="Clear selection">✕
-                                Deselect all</button>
-                        </div>
-                        <div id="groups-container"></div>
+                <div id="content-area">
+                    <div id="empty-state">
+                        <div class="empty-icon">📋</div>
+                        <p>No channels yet. Fetch a source URL or paste an M3U list.</p>
                     </div>
-                    <div id="pane-b-wrap" class="pane-b">
-                        <div id="pane-b-toolbar" class="hidden">
-                            <button id="expand-all-btn-b" class="btn-secondary btn-sm" title="Expand all groups">⊞
-                                Expand all</button>
-                            <button id="collapse-all-btn-b" class="btn-secondary btn-sm" title="Collapse all groups">⊟
-                                Collapse all</button>
+                    <div id="dual-pane">
+                        <div id="pane-a-wrap">
+                            <div id="pane-a-toolbar" class="hidden">
+                                <button id="expand-all-btn" class="btn-secondary btn-sm" title="Expand all groups">
+                                    ⊞ Expand all
+                                </button>
+                                <button id="collapse-all-btn" class="btn-secondary btn-sm" title="Collapse all groups">
+                                    ⊟ Collapse all
+                                </button>
+                            </div>
+                            <div id="bulk-toolbar" class="hidden">
+                                <span id="bulk-count"></span>
+                                <button id="bulk-enable-btn" class="btn-secondary btn-sm">Enable</button>
+                                <button id="bulk-disable-btn" class="btn-secondary btn-sm">Disable</button>
+                                <select id="bulk-move-select">
+                                    <option value="">Move to group…</option>
+                                </select>
+                                <button id="bulk-deselect-btn" class="btn-secondary btn-sm" title="Clear selection">
+                                    ✕ Deselect all
+                                </button>
+                            </div>
+                            <div id="groups-container"></div>
                         </div>
-                        <div id="groups-container-b"></div>
+                        <div id="pane-b-wrap" class="pane-b">
+                            <div id="pane-b-toolbar" class="hidden">
+                                <button id="expand-all-btn-b" class="btn-secondary btn-sm" title="Expand all groups">
+                                    ⊞ Expand all
+                                </button>
+                                <button
+                                    id="collapse-all-btn-b"
+                                    class="btn-secondary btn-sm"
+                                    title="Collapse all groups"
+                                >
+                                    ⊟ Collapse all
+                                </button>
+                            </div>
+                            <div id="groups-container-b"></div>
+                        </div>
                     </div>
                 </div>
-            </div>
-        </main>
-    </div>
+            </main>
+        </div>
 
-    <!-- Toast -->
-    <div id="toast"></div>
+        <!-- Toast -->
+        <div id="toast"></div>
 
-    <script>document.write('<script src="app.js?v=' + Date.now() + '"><\/script>')</script>
-    <!-- Dev live-reload: reconnects after server restart and reloads the page -->
-    <script>(function () {
-                    var es, wasOpen = false;
-                    function connect() {
-                        es = new EventSource('/livereload');
-                        es.onopen = function () { wasOpen = true; };
-                        es.onerror = function () {
-                            es.close();
-                            if (!wasOpen) return; // server not in dev mode
-                            wasOpen = false;
-                            (function poll() {
-                                fetch('/livereload', { method: 'HEAD' })
-                                    .then(function () { location.reload(); })
-                                    .catch(function () { setTimeout(poll, 600); });
-                            })();
-                        };
-                    }
-                    connect();
-                })();</script>
-</body>
-
+        <script>
+            document.write('<script src="app.js?v=' + Date.now() + '"><\/script>');
+        </script>
+        <!-- Dev live-reload: reconnects after server restart and reloads the page -->
+        <script>
+            (function () {
+                var es,
+                    wasOpen = false;
+                function connect() {
+                    es = new EventSource('/livereload');
+                    es.onopen = function () {
+                        wasOpen = true;
+                    };
+                    es.onerror = function () {
+                        es.close();
+                        if (!wasOpen) return; // server not in dev mode
+                        wasOpen = false;
+                        (function poll() {
+                            fetch('/livereload', { method: 'HEAD' })
+                                .then(function () {
+                                    location.reload();
+                                })
+                                .catch(function () {
+                                    setTimeout(poll, 600);
+                                });
+                        })();
+                    };
+                }
+                connect();
+            })();
+        </script>
+    </body>
 </html>

@@ -1,230 +1,237 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>M3Uify — Sign in</title>
+        <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+        <!-- Apply saved theme before first paint to avoid flash -->
+        <script>
+            (function () {
+                var t = localStorage.getItem('m3uify_theme');
+                if (t === 'light') document.documentElement.setAttribute('data-theme', 'light');
+            })();
+        </script>
+        <style>
+            :root {
+                --bg: #0d0d0d;
+                --surface: #141414;
+                --surface2: #1c1c1c;
+                --border: #262626;
+                --text: #e6e6e6;
+                --text-muted: #555555;
+                --text-sub: #888888;
+                --accent: #c8f000;
+                --accent-hover: #d8f830;
+                --accent-on: #0d1000;
+                --accent-glow: rgba(200, 240, 0, 0.22);
+                --danger: #f0506a;
+            }
 
-<head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>M3Uify — Sign in</title>
-    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-    <!-- Apply saved theme before first paint to avoid flash -->
-    <script>(function () { var t = localStorage.getItem('m3uify_theme'); if (t === 'light') document.documentElement.setAttribute('data-theme', 'light'); })()</script>
-    <style>
-        :root {
-            --bg: #0d0d0d;
-            --surface: #141414;
-            --surface2: #1c1c1c;
-            --border: #262626;
-            --text: #e6e6e6;
-            --text-muted: #555555;
-            --text-sub: #888888;
-            --accent: #c8f000;
-            --accent-hover: #d8f830;
-            --accent-on: #0d1000;
-            --accent-glow: rgba(200, 240, 0, .22);
-            --danger: #f0506a;
-        }
+            [data-theme='light'] {
+                --bg: #f2f4f8;
+                --surface: #ffffff;
+                --surface2: #eef0f7;
+                --border: #d8dbe8;
+                --text: #0e1020;
+                --text-muted: #606680;
+                --text-sub: #9298b8;
+                --accent: #3d5fe0;
+                --accent-hover: #2d4fd0;
+                --accent-on: #ffffff;
+                --accent-glow: rgba(61, 95, 224, 0.22);
+                --danger: #d93652;
+            }
 
-        [data-theme="light"] {
-            --bg: #f2f4f8;
-            --surface: #ffffff;
-            --surface2: #eef0f7;
-            --border: #d8dbe8;
-            --text: #0e1020;
-            --text-muted: #606680;
-            --text-sub: #9298b8;
-            --accent: #3d5fe0;
-            --accent-hover: #2d4fd0;
-            --accent-on: #ffffff;
-            --accent-glow: rgba(61, 95, 224, .22);
-            --danger: #d93652;
-        }
+            *,
+            *::before,
+            *::after {
+                box-sizing: border-box;
+                margin: 0;
+                padding: 0;
+            }
 
-        *,
-        *::before,
-        *::after {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
+            body {
+                min-height: 100vh;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                background: var(--bg);
+                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+                color: var(--text);
+            }
 
-        body {
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            background: var(--bg);
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-            color: var(--text);
-        }
+            .card {
+                width: 100%;
+                max-width: 360px;
+                padding: 40px 36px;
+                background: var(--surface);
+                border: 1px solid var(--border);
+            }
 
-        .card {
-            width: 100%;
-            max-width: 360px;
-            padding: 40px 36px;
-            background: var(--surface);
-            border: 1px solid var(--border);
-        }
+            .logo {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                margin-bottom: 32px;
+            }
 
-        .logo {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            margin-bottom: 32px;
-        }
+            .logo-icon {
+                width: 32px;
+                height: 32px;
+                background: linear-gradient(135deg, #c8f000 0%, #8ab800 100%);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 16px;
+                border-radius: 3px;
+            }
 
-        .logo-icon {
-            width: 32px;
-            height: 32px;
-            background: linear-gradient(135deg, #c8f000 0%, #8ab800 100%);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 16px;
-            border-radius: 3px;
-        }
+            .logo-text {
+                font-size: 18px;
+                font-weight: 700;
+                letter-spacing: -0.3px;
+            }
 
-        .logo-text {
-            font-size: 18px;
-            font-weight: 700;
-            letter-spacing: -0.3px;
-        }
+            h2 {
+                font-size: 11px;
+                font-weight: 600;
+                color: var(--text-muted);
+                text-transform: uppercase;
+                letter-spacing: 1.8px;
+                margin-bottom: 22px;
+            }
 
-        h2 {
-            font-size: 11px;
-            font-weight: 600;
-            color: var(--text-muted);
-            text-transform: uppercase;
-            letter-spacing: 1.8px;
-            margin-bottom: 22px;
-        }
+            input[type='password'] {
+                width: 100%;
+                padding: 10px 12px;
+                background: var(--surface2);
+                border: 1px solid var(--border);
+                color: var(--text);
+                font-size: 14px;
+                outline: none;
+                margin-bottom: 14px;
+                border-radius: 0;
+                transition: border-color 0.15s;
+            }
 
-        input[type="password"] {
-            width: 100%;
-            padding: 10px 12px;
-            background: var(--surface2);
-            border: 1px solid var(--border);
-            color: var(--text);
-            font-size: 14px;
-            outline: none;
-            margin-bottom: 14px;
-            border-radius: 0;
-            transition: border-color 0.15s;
-        }
+            input[type='password']:focus {
+                border-color: var(--accent);
+            }
 
-        input[type="password"]:focus {
-            border-color: var(--accent);
-        }
+            .remember {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                margin-bottom: 20px;
+                font-size: 13px;
+                color: var(--text-sub);
+                cursor: pointer;
+                user-select: none;
+            }
 
-        .remember {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            margin-bottom: 20px;
-            font-size: 13px;
-            color: var(--text-sub);
-            cursor: pointer;
-            user-select: none;
-        }
+            .remember input[type='checkbox'] {
+                accent-color: var(--accent);
+                cursor: pointer;
+                width: 14px;
+                height: 14px;
+            }
 
-        .remember input[type="checkbox"] {
-            accent-color: var(--accent);
-            cursor: pointer;
-            width: 14px;
-            height: 14px;
-        }
+            button[type='submit'] {
+                width: 100%;
+                padding: 10px;
+                background: var(--accent);
+                color: var(--accent-on);
+                border: none;
+                font-size: 14px;
+                font-weight: 700;
+                letter-spacing: 0.4px;
+                cursor: pointer;
+                border-radius: 0;
+                transition:
+                    background 0.15s,
+                    box-shadow 0.15s;
+            }
 
-        button[type="submit"] {
-            width: 100%;
-            padding: 10px;
-            background: var(--accent);
-            color: var(--accent-on);
-            border: none;
-            font-size: 14px;
-            font-weight: 700;
-            letter-spacing: 0.4px;
-            cursor: pointer;
-            border-radius: 0;
-            transition: background 0.15s, box-shadow 0.15s;
-        }
+            button[type='submit']:hover {
+                background: var(--accent-hover);
+                box-shadow:
+                    0 0 0 1px var(--accent),
+                    0 0 16px var(--accent-glow);
+            }
 
-        button[type="submit"]:hover {
-            background: var(--accent-hover);
-            box-shadow: 0 0 0 1px var(--accent), 0 0 16px var(--accent-glow);
-        }
+            button[type='submit']:disabled {
+                opacity: 0.5;
+                cursor: default;
+                box-shadow: none;
+            }
 
-        button[type="submit"]:disabled {
-            opacity: 0.5;
-            cursor: default;
-            box-shadow: none;
-        }
+            .error {
+                margin-top: 14px;
+                padding: 10px 12px;
+                background: rgba(240, 80, 106, 0.1);
+                border: 1px solid rgba(240, 80, 106, 0.3);
+                color: var(--danger);
+                font-size: 13px;
+                display: none;
+            }
 
-        .error {
-            margin-top: 14px;
-            padding: 10px 12px;
-            background: rgba(240, 80, 106, .10);
-            border: 1px solid rgba(240, 80, 106, .30);
-            color: var(--danger);
-            font-size: 13px;
-            display: none;
-        }
+            .error.show {
+                display: block;
+            }
+        </style>
+    </head>
 
-        .error.show {
-            display: block;
-        }
-    </style>
-</head>
-
-<body>
-    <div class="card">
-        <div class="logo">
-            <div class="logo-icon">📺</div>
-            <span class="logo-text">M3Uify</span>
+    <body>
+        <div class="card">
+            <div class="logo">
+                <div class="logo-icon">📺</div>
+                <span class="logo-text">M3Uify</span>
+            </div>
+            <h2>Sign in</h2>
+            <form id="form">
+                <input type="password" id="pw" placeholder="Password" autofocus autocomplete="current-password" />
+                <label class="remember">
+                    <input type="checkbox" id="remember" />
+                    <span>Remember me for 30 days</span>
+                </label>
+                <button type="submit" id="btn">Sign in</button>
+                <div class="error" id="err"></div>
+            </form>
         </div>
-        <h2>Sign in</h2>
-        <form id="form">
-            <input type="password" id="pw" placeholder="Password" autofocus autocomplete="current-password" />
-            <label class="remember">
-                <input type="checkbox" id="remember" />
-                <span>Remember me for 30 days</span>
-            </label>
-            <button type="submit" id="btn">Sign in</button>
-            <div class="error" id="err"></div>
-        </form>
-    </div>
 
-    <script>
-        document.getElementById('form').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const pw = document.getElementById('pw').value;
-            const rem = document.getElementById('remember').checked;
-            const btn = document.getElementById('btn');
-            const err = document.getElementById('err');
-            err.className = 'error';
-            btn.disabled = true;
-            btn.textContent = 'Signing in…';
-            try {
-                const res = await fetch('/auth/login', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ password: pw, remember: rem }),
-                });
-                const data = await res.json();
-                if (!res.ok) {
-                    err.textContent = data.error || 'Login failed';
+        <script>
+            document.getElementById('form').addEventListener('submit', async e => {
+                e.preventDefault();
+                const pw = document.getElementById('pw').value;
+                const rem = document.getElementById('remember').checked;
+                const btn = document.getElementById('btn');
+                const err = document.getElementById('err');
+                err.className = 'error';
+                btn.disabled = true;
+                btn.textContent = 'Signing in…';
+                try {
+                    const res = await fetch('/auth/login', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ password: pw, remember: rem }),
+                    });
+                    const data = await res.json();
+                    if (!res.ok) {
+                        err.textContent = data.error || 'Login failed';
+                        err.className = 'error show';
+                        btn.disabled = false;
+                        btn.textContent = 'Sign in';
+                        return;
+                    }
+                    window.location.href = '/';
+                } catch {
+                    err.textContent = 'Network error — check your connection';
                     err.className = 'error show';
                     btn.disabled = false;
                     btn.textContent = 'Sign in';
-                    return;
                 }
-                window.location.href = '/';
-            } catch {
-                err.textContent = 'Network error — check your connection';
-                err.className = 'error show';
-                btn.disabled = false;
-                btn.textContent = 'Sign in';
-            }
-        });
-    </script>
-</body>
-
+            });
+        </script>
+    </body>
 </html>
