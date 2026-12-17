@@ -1,12 +1,45 @@
 const { v4: uuidv4 } = require('uuid');
 
 /**
+ * Work out which user group each source group currently maps to
+ * ({ [originalGroup]: userGroup }), so channels newly added by the source land
+ * in the renamed group instead of resurrecting the original group name.
+ *
+ * Starts from the explicitly stored map (maintained by the UI on group rename),
+ * then reconciles it with the current channel placement:
+ * - all channels of a source group sit in one other group -> treat as renamed
+ * - all channels of a source group sit in their original group -> no rename
+ * - mixed placement -> keep the stored entry (if any)
+ */
+function resolveGroupRenames(existing, stored = {}) {
+    const renames = {};
+    for (const [from, to] of Object.entries(stored || {})) {
+        if (typeof to === 'string' && to && to !== from) renames[from] = to;
+    }
+
+    const placements = new Map(); // originalGroup -> Set of current groups
+    for (const ch of existing) {
+        if (!ch.originalGroup || !ch.group) continue;
+        if (!placements.has(ch.originalGroup)) placements.set(ch.originalGroup, new Set());
+        placements.get(ch.originalGroup).add(ch.group);
+    }
+    for (const [orig, groups] of placements) {
+        if (groups.size !== 1) continue;
+        const [only] = groups;
+        if (only === orig) delete renames[orig];
+        else renames[orig] = only;
+    }
+    return renames;
+}
+
+/**
  * Merge freshly fetched channels into existing playlist:
  * - Add new channels (not present by URL)
  * - Remove channels whose URL is no longer in source
  * - Preserve user ordering for existing channels
+ * - Place new channels in the user's renamed group (see resolveGroupRenames)
  */
-function mergeChannels(existing, fresh) {
+function mergeChannels(existing, fresh, groupRenames = {}) {
     const freshByUrl = new Map(fresh.map(ch => [ch.url, ch]));
     // Fallback match by tvg-id (non-empty) or name — handles token/URL changes in same list
     const freshByTvgId = new Map(fresh.filter(ch => ch.tvgId).map(ch => [ch.tvgId, ch]));
@@ -40,22 +73,25 @@ function mergeChannels(existing, fresh) {
     const merged = [...kept, ...added].map((ch, idx) => {
         const freshCh = findFresh(ch) || ch;
         let order;
+        let group;
         if (keptSet.has(ch)) {
-            // Existing channel — preserve stored order
+            // Existing channel — preserve stored order and user-chosen group
             order = ch.order ?? idx;
+            group = ch.group;
         } else {
-            // New channel — place at the end of its group so it doesn't displace existing channels
-            const g = ch.group || freshCh.group;
-            const maxOrd = maxOrderByGroup.get(g) ?? -1;
-            const newCount = newCountByGroup.get(g) ?? 0;
+            // New channel — follow a group rename, then place at the end of the group
+            // so it doesn't displace existing channels
+            group = groupRenames[freshCh.group] || freshCh.group;
+            const maxOrd = maxOrderByGroup.get(group) ?? -1;
+            const newCount = newCountByGroup.get(group) ?? 0;
             order = maxOrd + 1 + newCount;
-            newCountByGroup.set(g, newCount + 1);
+            newCountByGroup.set(group, newCount + 1);
         }
         return {
             id: ch.id || uuidv4(),
             name: ch.customName || freshCh.name,
             customName: ch.customName || null,
-            group: ch.group, // preserve user-renamed group
+            group,
             originalGroup: ch.originalGroup || freshCh.group, // always the source group
             logo: freshCh.logo,
             tvgId: freshCh.tvgId,
@@ -103,4 +139,4 @@ function buildGroupOrder(channels, existingGroups) {
     return groups.filter(g => activeGroups.has(g));
 }
 
-module.exports = { mergeChannels, buildGroupOrder };
+module.exports = { mergeChannels, buildGroupOrder, resolveGroupRenames };

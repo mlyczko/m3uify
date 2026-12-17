@@ -4,6 +4,7 @@ const state = {
     groups: [],
     disabledGroups: [],
     customGroups: [],
+    groupRenames: {}, // originalGroup (from source) -> user's group name
     epgUrls: [],
     token: null,
     sourceUrl: null,
@@ -54,6 +55,39 @@ async function api(method, path, body) {
     return data;
 }
 
+function savePayload() {
+    return {
+        channels: state.channels,
+        groups: state.groups,
+        disabledGroups: state.disabledGroups,
+        customGroups: state.customGroups,
+        groupRenames: state.groupRenames,
+    };
+}
+
+// Group that new channels from source group `orig` should land in.
+// Mirrors resolveGroupRenames() on the server.
+function homeGroupOf(orig) {
+    const placed = new Set(state.channels.filter(ch => ch.originalGroup === orig).map(ch => ch.group));
+    if (placed.size === 1) return [...placed][0];
+    return state.groupRenames[orig] || orig;
+}
+
+// Re-point every source group whose home is `oldName` to `newName`.
+function recordGroupRename(oldName, newName) {
+    const origs = new Set([
+        ...state.channels.map(ch => ch.originalGroup).filter(Boolean),
+        ...Object.keys(state.groupRenames),
+    ]);
+    const next = { ...state.groupRenames };
+    for (const orig of origs) {
+        if (homeGroupOf(orig) !== oldName) continue;
+        if (newName === orig) delete next[orig];
+        else next[orig] = newName;
+    }
+    state.groupRenames = next;
+}
+
 // ─── Load playlist ──────────────────────────────────────────────────────────
 async function loadPlaylist() {
     const data = await api('GET', '/playlist');
@@ -65,6 +99,7 @@ function applyState(data) {
     state.groups = data.groups || [];
     state.disabledGroups = data.disabledGroups || [];
     state.customGroups = data.customGroups || [];
+    state.groupRenames = data.groupRenames || {};
     state.epgUrls = data.epgUrls || [];
     state.token = data.token;
     state.sourceUrl = data.sourceUrl || null;
@@ -471,7 +506,10 @@ function startGroupRename(card, header, oldName) {
     input.focus();
     input.select();
 
+    let finished = false;
     async function commit() {
+        if (finished) return;
+        finished = true;
         const newName = input.value.trim();
         header.draggable = true;
         if (!newName || newName === oldName) {
@@ -479,29 +517,51 @@ function startGroupRename(card, header, oldName) {
             return;
         }
 
-        // Update state
-        state.groups = state.groups.map(g => (g === oldName ? newName : g));
-        state.channels = state.channels.map(ch => (ch.group === oldName ? { ...ch, group: newName } : ch));
-        state.disabledGroups = state.disabledGroups.map(g => (g === oldName ? newName : g));
-        state.customGroups = state.customGroups.map(g => (g === oldName ? newName : g));
+        // Renaming onto an existing group merges the two groups
+        const merging = state.groups.includes(newName);
+        if (merging && !confirm(`Group "${newName}" already exists. Merge "${oldName}" into it?`)) {
+            input.replaceWith(titleEl);
+            return;
+        }
 
-        // Update card dataset
-        card.dataset.group = newName;
-        card.querySelector('.channel-list').dataset.group = newName;
-        titleEl.textContent = newName;
-        input.replaceWith(titleEl);
-        renameBtn.disabled = false;
+        recordGroupRename(oldName, newName);
+
+        // Update state
+        if (merging) {
+            // Append the merged channels after the target group's existing ones
+            const moving = state.channels.filter(ch => ch.group === oldName).map(ch => ({ ...ch, group: newName }));
+            const rest = state.channels.filter(ch => ch.group !== oldName);
+            const lastInTarget = rest.reduce((last, ch, i) => (ch.group === newName ? i : last), -1);
+            rest.splice(lastInTarget + 1, 0, ...moving);
+            state.channels = rest;
+            const groupCounters = new Map();
+            state.channels.forEach(ch => {
+                ch.order = groupCounters.get(ch.group) || 0;
+                groupCounters.set(ch.group, ch.order + 1);
+            });
+            state.groups = state.groups.filter(g => g !== oldName);
+            state.disabledGroups = state.disabledGroups.filter(g => g !== oldName);
+            state.customGroups = state.customGroups.filter(g => g !== oldName);
+            renderAll();
+        } else {
+            state.groups = state.groups.map(g => (g === oldName ? newName : g));
+            state.channels = state.channels.map(ch => (ch.group === oldName ? { ...ch, group: newName } : ch));
+            state.disabledGroups = state.disabledGroups.map(g => (g === oldName ? newName : g));
+            state.customGroups = state.customGroups.map(g => (g === oldName ? newName : g));
+
+            // Update card dataset
+            card.dataset.group = newName;
+            card.querySelector('.channel-list').dataset.group = newName;
+            titleEl.textContent = newName;
+            input.replaceWith(titleEl);
+            renameBtn.disabled = false;
+        }
 
         // Auto-save immediately
         try {
-            await api('POST', '/save', {
-                channels: state.channels,
-                groups: state.groups,
-                disabledGroups: state.disabledGroups,
-                customGroups: state.customGroups,
-            });
+            await api('POST', '/save', savePayload());
             markDirty(false);
-            showToast(`Renamed to "${newName}"`, 'success');
+            showToast(merging ? `Merged into "${newName}"` : `Renamed to "${newName}"`, 'success');
         } catch (err) {
             markDirty(true);
             showToast('Rename saved in UI but failed to persist: ' + err.message, 'error');
@@ -509,6 +569,7 @@ function startGroupRename(card, header, oldName) {
     }
 
     function cancel() {
+        finished = true;
         header.draggable = true;
         input.replaceWith(titleEl);
     }
@@ -559,12 +620,7 @@ function startChannelRename(li, ch) {
         input.replaceWith(nameEl);
 
         try {
-            await api('POST', '/save', {
-                channels: state.channels,
-                groups: state.groups,
-                disabledGroups: state.disabledGroups,
-                customGroups: state.customGroups,
-            });
+            await api('POST', '/save', savePayload());
             markDirty(false);
             showToast(`Renamed to "${newName}"`, 'success');
         } catch (err) {
@@ -759,16 +815,13 @@ async function deleteGroup(groupName, card) {
     state.groups = state.groups.filter(g => g !== groupName);
     state.disabledGroups = state.disabledGroups.filter(g => g !== groupName);
     state.customGroups = state.customGroups.filter(g => g !== groupName);
+    // Source groups that were renamed to this group go back to their original names
+    state.groupRenames = Object.fromEntries(Object.entries(state.groupRenames).filter(([, to]) => to !== groupName));
 
     card.remove();
     renderAll();
     try {
-        await api('POST', '/save', {
-            channels: state.channels,
-            groups: state.groups,
-            disabledGroups: state.disabledGroups,
-            customGroups: state.customGroups,
-        });
+        await api('POST', '/save', savePayload());
         markDirty(false);
         showToast(`Group "${groupName}" deleted`, 'success');
     } catch (err) {
@@ -1158,12 +1211,7 @@ document.getElementById('add-group-btn').addEventListener('click', async () => {
     state.customGroups.push(trimmed);
     renderAll();
     try {
-        await api('POST', '/save', {
-            channels: state.channels,
-            groups: state.groups,
-            disabledGroups: state.disabledGroups,
-            customGroups: state.customGroups,
-        });
+        await api('POST', '/save', savePayload());
         markDirty(false);
         showToast(`Group "${trimmed}" created`, 'success');
     } catch (err) {
@@ -1182,12 +1230,7 @@ function markDirty(dirty) {
 saveBtn.addEventListener('click', async () => {
     try {
         saveBtn.disabled = true;
-        await api('POST', '/save', {
-            channels: state.channels,
-            groups: state.groups,
-            disabledGroups: state.disabledGroups,
-            customGroups: state.customGroups,
-        });
+        await api('POST', '/save', savePayload());
         showToast('Order saved!', 'success');
         markDirty(false);
     } catch (err) {

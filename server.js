@@ -5,7 +5,7 @@ const fetch = require('node-fetch');
 const cron = require('node-cron');
 const { v4: uuidv4 } = require('uuid');
 const { parseM3U, serializeM3U } = require('./m3uParser');
-const { mergeChannels, buildGroupOrder } = require('./playlistMerge');
+const { mergeChannels, buildGroupOrder, resolveGroupRenames } = require('./playlistMerge');
 const { hashPassword, verifyPassword } = require('./password');
 const { loadPlaylist, savePlaylist, loadConfig, saveConfig } = require('./storage');
 
@@ -50,13 +50,15 @@ async function fetchAndSync(sourceUrl, force = false) {
     const fresh = parseM3U(text);
 
     const playlist = loadPlaylist();
-    const merged = mergeChannels(playlist.channels || [], fresh);
+    const groupRenames = resolveGroupRenames(playlist.channels || [], playlist.groupRenames);
+    const merged = mergeChannels(playlist.channels || [], fresh, groupRenames);
     const groups = buildGroupOrder(merged, playlist.groups || []);
 
     const updated = {
         ...playlist,
         channels: merged,
         groups,
+        groupRenames,
         sourceUrl,
         lastSync: new Date().toISOString(),
     };
@@ -307,13 +309,15 @@ app.post('/api/import', async (req, res) => {
         }
 
         const playlist = loadPlaylist();
-        const merged = mergeChannels(playlist.channels || [], fresh);
+        const groupRenames = resolveGroupRenames(playlist.channels || [], playlist.groupRenames);
+        const merged = mergeChannels(playlist.channels || [], fresh, groupRenames);
         const groups = buildGroupOrder(merged, playlist.groups || []);
 
         const updated = {
             ...playlist,
             channels: merged,
             groups,
+            groupRenames,
             sourceUrl: resolvedUrl || playlist.sourceUrl || null,
             lastSync: new Date().toISOString(),
         };
@@ -335,9 +339,15 @@ app.post('/api/import', async (req, res) => {
 });
 
 // Save reordered channels + groups
+function isStringMap(obj) {
+    return (
+        !!obj && typeof obj === 'object' && !Array.isArray(obj) && Object.values(obj).every(v => typeof v === 'string')
+    );
+}
+
 app.post('/api/save', (req, res) => {
     try {
-        const { channels, groups, disabledGroups, customGroups } = req.body;
+        const { channels, groups, disabledGroups, customGroups, groupRenames } = req.body;
         if (!Array.isArray(channels) || !Array.isArray(groups)) {
             return res.status(400).json({ error: 'channels and groups arrays required' });
         }
@@ -349,6 +359,7 @@ app.post('/api/save', (req, res) => {
             groups,
             disabledGroups: Array.isArray(disabledGroups) ? disabledGroups : playlist.disabledGroups || [],
             customGroups: Array.isArray(customGroups) ? customGroups : playlist.customGroups || [],
+            groupRenames: isStringMap(groupRenames) ? groupRenames : playlist.groupRenames || {},
             epgUrls: Array.isArray(playlist.epgUrls) ? playlist.epgUrls : [],
         };
         savePlaylist(updated);
@@ -423,6 +434,7 @@ app.post('/api/reset', async (req, res) => {
             groups,
             disabledGroups: [],
             customGroups: [],
+            groupRenames: {},
             epgUrls: [],
             sourceUrl,
             lastSync: new Date().toISOString(),
@@ -492,6 +504,7 @@ app.post('/api/clear', (req, res) => {
         groups: [],
         disabledGroups: [],
         customGroups: [],
+        groupRenames: {},
         epgUrls: [],
         sourceUrl: null,
         lastSync: null,
