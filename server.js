@@ -50,8 +50,8 @@ async function fetchAndSync(sourceUrl, force = false) {
     const fresh = parseM3U(text);
 
     const playlist = loadPlaylist();
-    const groupRenames = resolveGroupRenames(playlist.channels || [], playlist.groupRenames);
-    const merged = mergeChannels(playlist.channels || [], fresh, groupRenames);
+    const groupRenames = resolveGroupRenames(playlist.channels || [], playlist.groupRenames, playlist.customGroups);
+    const merged = mergeChannels(playlist.channels || [], fresh, groupRenames, playlist.customGroups);
     const groups = buildGroupOrder(merged, playlist.groups || []);
 
     const updated = {
@@ -282,6 +282,7 @@ app.get('/api/playlist', (req, res) => {
     const config = loadConfig();
     res.json({
         ...playlist,
+        groupRenames: resolveGroupRenames(playlist.channels || [], playlist.groupRenames, playlist.customGroups),
         epgUrls: playlist.epgUrls || [],
         token: config.token,
         version: APP_VERSION,
@@ -309,8 +310,8 @@ app.post('/api/import', async (req, res) => {
         }
 
         const playlist = loadPlaylist();
-        const groupRenames = resolveGroupRenames(playlist.channels || [], playlist.groupRenames);
-        const merged = mergeChannels(playlist.channels || [], fresh, groupRenames);
+        const groupRenames = resolveGroupRenames(playlist.channels || [], playlist.groupRenames, playlist.customGroups);
+        const merged = mergeChannels(playlist.channels || [], fresh, groupRenames, playlist.customGroups);
         const groups = buildGroupOrder(merged, playlist.groups || []);
 
         const updated = {

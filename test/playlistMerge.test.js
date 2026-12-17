@@ -123,15 +123,62 @@ test('resolveGroupRenames infers a rename when all channels of a source group mo
     assert.deepEqual(resolveGroupRenames(existing, {}), { Popularny: 'Popularne' });
 });
 
-test('resolveGroupRenames ignores partial moves but keeps stored renames', () => {
+test('resolveGroupRenames ignores partial moves into custom groups', () => {
     const existing = [
         ch({ group: 'Favourites', originalGroup: 'Sport' }),
         ch({ group: 'Sport', originalGroup: 'Sport' }),
-        ch({ group: 'Popularne', originalGroup: 'Popularny' }),
+    ];
+    assert.deepEqual(resolveGroupRenames(existing, {}, ['Favourites']), {});
+});
+
+test('resolveGroupRenames detects a renamed group even when the old name was recreated by sync', () => {
+    const existing = [
+        ch({ group: 'Regionalne', originalGroup: 'Regionalny' }),
+        ch({ group: 'Regionalny', originalGroup: 'Regionalny' }),
+        ch({ group: 'Regionalny', originalGroup: 'Regionalny' }),
+        ch({ group: 'Sport', originalGroup: 'Sport' }),
+    ];
+    assert.deepEqual(resolveGroupRenames(existing, {}, []), { Regionalny: 'Regionalne' });
+});
+
+test('resolveGroupRenames keeps stored renames for mixed placement', () => {
+    const existing = [
+        ch({ group: 'Mine', originalGroup: 'Popularny' }),
         ch({ group: 'Popularny', originalGroup: 'Popularny' }),
     ];
-    assert.deepEqual(resolveGroupRenames(existing, {}), {});
-    assert.deepEqual(resolveGroupRenames(existing, { Popularny: 'Popularne' }), { Popularny: 'Popularne' });
+    assert.deepEqual(resolveGroupRenames(existing, { Popularny: 'Popularne' }, ['Mine']), {
+        Popularny: 'Popularne',
+    });
+});
+
+test('mergeChannels moves channels left in a renamed source group into the renamed group', () => {
+    const existing = [
+        ch({ id: 'a', name: 'A', url: 'u1', group: 'Popularne', originalGroup: 'Popularny', order: 0 }),
+        ch({ id: 'b', name: 'B', url: 'u2', group: 'Popularne', originalGroup: 'Popularny', order: 1 }),
+        ch({ id: 'c', name: 'C', url: 'u3', group: 'Popularny', originalGroup: 'Popularny', order: 0 }),
+    ];
+    const fresh = ['A', 'B', 'C'].map((n, i) => ch({ name: n, url: `u${i + 1}`, group: 'Popularny' }));
+    const renames = resolveGroupRenames(existing, {}, []);
+    const merged = mergeChannels(existing, fresh, renames, []);
+    assert.deepEqual(
+        merged.map(c => [c.id, c.group, c.order]),
+        [
+            ['a', 'Popularne', 0],
+            ['b', 'Popularne', 1],
+            ['c', 'Popularne', 2],
+        ],
+    );
+    assert.deepEqual(buildGroupOrder(merged, ['Popularne', 'Popularny']), ['Popularne']);
+});
+
+test('mergeChannels leaves channels in a custom group named like a renamed source group', () => {
+    const existing = [
+        ch({ id: 'a', name: 'A', url: 'u1', group: 'Football', originalGroup: 'Sport' }),
+        ch({ id: 'b', name: 'B', url: 'u2', group: 'Sport', originalGroup: 'Sport' }),
+    ];
+    const fresh = [ch({ name: 'A', url: 'u1', group: 'Sport' }), ch({ name: 'B', url: 'u2', group: 'Sport' })];
+    const merged = mergeChannels(existing, fresh, { Sport: 'Football' }, ['Sport']);
+    assert.equal(merged.find(c => c.id === 'b').group, 'Sport');
 });
 
 test('resolveGroupRenames drops a stored rename once channels are back in the original group', () => {

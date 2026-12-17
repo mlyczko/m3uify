@@ -7,22 +7,43 @@ const { v4: uuidv4 } = require('uuid');
  *
  * Starts from the explicitly stored map (maintained by the UI on group rename),
  * then reconciles it with the current channel placement:
+ * - a non-custom group whose name isn't a source group name can only exist
+ *   because a source group was renamed -> map the source group most of its
+ *   channels come from to it (unless a stored entry exists)
  * - all channels of a source group sit in one other group -> treat as renamed
  * - all channels of a source group sit in their original group -> no rename
- * - mixed placement -> keep the stored entry (if any)
  */
-function resolveGroupRenames(existing, stored = {}) {
+function resolveGroupRenames(existing, stored = {}, customGroups = []) {
     const renames = {};
     for (const [from, to] of Object.entries(stored || {})) {
         if (typeof to === 'string' && to && to !== from) renames[from] = to;
     }
 
     const placements = new Map(); // originalGroup -> Set of current groups
+    const sourcesByGroup = new Map(); // group -> Map(originalGroup -> count)
     for (const ch of existing) {
         if (!ch.originalGroup || !ch.group) continue;
         if (!placements.has(ch.originalGroup)) placements.set(ch.originalGroup, new Set());
         placements.get(ch.originalGroup).add(ch.group);
+        if (!sourcesByGroup.has(ch.group)) sourcesByGroup.set(ch.group, new Map());
+        const counts = sourcesByGroup.get(ch.group);
+        counts.set(ch.originalGroup, (counts.get(ch.originalGroup) || 0) + 1);
     }
+
+    const custom = new Set(customGroups || []);
+    const derived = new Map(); // originalGroup -> { group, count }
+    for (const [group, counts] of sourcesByGroup) {
+        if (custom.has(group) || placements.has(group)) continue;
+        const total = [...counts.values()].reduce((a, b) => a + b, 0);
+        const [orig, count] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
+        if (count * 2 <= total) continue;
+        const prev = derived.get(orig);
+        if (!prev || count > prev.count) derived.set(orig, { group, count });
+    }
+    for (const [orig, { group }] of derived) {
+        if (!renames[orig]) renames[orig] = group;
+    }
+
     for (const [orig, groups] of placements) {
         if (groups.size !== 1) continue;
         const [only] = groups;
@@ -38,8 +59,9 @@ function resolveGroupRenames(existing, stored = {}) {
  * - Remove channels whose URL is no longer in source
  * - Preserve user ordering for existing channels
  * - Place new channels in the user's renamed group (see resolveGroupRenames)
+ * - Move channels left behind in a renamed source group into the renamed group
  */
-function mergeChannels(existing, fresh, groupRenames = {}) {
+function mergeChannels(existing, fresh, groupRenames = {}, customGroups = []) {
     const freshByUrl = new Map(fresh.map(ch => [ch.url, ch]));
     // Fallback match by tvg-id (non-empty) or name — handles token/URL changes in same list
     const freshByTvgId = new Map(fresh.filter(ch => ch.tvgId).map(ch => [ch.tvgId, ch]));
@@ -50,11 +72,22 @@ function mergeChannels(existing, fresh, groupRenames = {}) {
     }
 
     // Keep existing channels that still exist in fresh (by URL, tvg-id, or name)
-    const kept = existing.filter(ch => findFresh(ch) !== null);
+    const stillPresent = existing.filter(ch => findFresh(ch) !== null);
+
+    // Channels sitting in a source group the user has renamed (e.g. added by an
+    // earlier sync) — relocate them like new channels
+    const custom = new Set(customGroups || []);
+    const isStray = ch =>
+        ch.group === ch.originalGroup &&
+        !custom.has(ch.group) &&
+        groupRenames[ch.group] &&
+        groupRenames[ch.group] !== ch.group;
+    const kept = stillPresent.filter(ch => !isStray(ch));
+    const strays = stillPresent.filter(isStray);
 
     // New channels: in fresh but not matched by any existing channel
     const matchedFreshUrls = new Set();
-    kept.forEach(ch => {
+    stillPresent.forEach(ch => {
         const f = findFresh(ch);
         if (f) matchedFreshUrls.add(f.url);
     });
@@ -70,7 +103,7 @@ function mergeChannels(existing, fresh, groupRenames = {}) {
     const keptSet = new Set(kept);
 
     // Assign stable ids, update stream URL and attributes from fresh
-    const merged = [...kept, ...added].map((ch, idx) => {
+    const merged = [...kept, ...strays, ...added].map((ch, idx) => {
         const freshCh = findFresh(ch) || ch;
         let order;
         let group;
@@ -79,9 +112,10 @@ function mergeChannels(existing, fresh, groupRenames = {}) {
             order = ch.order ?? idx;
             group = ch.group;
         } else {
-            // New channel — follow a group rename, then place at the end of the group
+            // New/stray channel — follow a group rename, then place at the end of the group
             // so it doesn't displace existing channels
-            group = groupRenames[freshCh.group] || freshCh.group;
+            const source = ch.originalGroup || freshCh.group;
+            group = groupRenames[source] || source;
             const maxOrd = maxOrderByGroup.get(group) ?? -1;
             const newCount = newCountByGroup.get(group) ?? 0;
             order = maxOrd + 1 + newCount;

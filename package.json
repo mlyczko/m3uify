@@ -1,6 +1,6 @@
 {
   "name": "m3uify",
-  "version": "1.0.47",
+  "version": "1.0.48",
   "description": "M3Uify - IPTV Playlist Manager",
   "main": "server.js",
   "scripts": {
